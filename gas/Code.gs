@@ -99,6 +99,12 @@ function apiCall(kind, payload, key) {
         headers: { 'x-goog-api-key': gk }, payload: JSON.stringify(payload.body) });
       return JSON.parse(gr.getContentText());
     }
+    if (kind === 'gemini_models') {
+      var mk = key || p.getProperty('GEMINI_API_KEY');
+      if (!mk) return { error: { message: 'Gemini の API キーが未設定です' } };
+      var mr = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': mk } });
+      return JSON.parse(mr.getContentText());
+    }
     return { error: { message: 'unknown kind' } };
   } catch (e) { return { error: { message: String(e && e.message || e) } }; }
 }

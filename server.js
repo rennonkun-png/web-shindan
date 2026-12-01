@@ -141,6 +141,12 @@ async function apiCall(kind, payload, key) {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k }, body: JSON.stringify(payload.body) });
     return await r.json();
   }
+  if (kind === 'gemini_models') {
+    const k = key || process.env.GEMINI_API_KEY;
+    if (!k) return { error: { message: 'Gemini の API キーが未設定です' } };
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { signal: AbortSignal.timeout(30000), headers: { 'x-goog-api-key': k } });
+    return await r.json();
+  }
   return { error: { message: 'unknown kind' } };
 }
 
