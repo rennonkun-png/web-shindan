@@ -187,11 +187,26 @@
     if (dental) return ['歯医者'].concat(ranked.slice(0, 2));
     return ranked.slice(0, 3).length ? ranked.slice(0, 3) : ['クリニック'];
   };
+  // 医院名を HP から推定。タイトル・サイト名・著作権表記・ロゴの説明・大見出しから医院名らしい語を拾い、いちばん多くの場所に出てくるものを選ぶ
   WD.detectName = function (site) {
-    const og = site.top && site.top.doc.querySelector('meta[property="og:site_name"]');
-    const cands = [og && og.content].concat((site.top && site.top.title || '').split(/[|｜\-–―【】\[\]／\/「」:：]/)).map(s => (s || '').trim()).filter(Boolean);
-    const isName = p => /(歯科|クリニック|医院|病院|診療所|デンタル)/.test(p) && p.length <= 24;
-    return cands.find(p => isName(p) && !/[市区町村]の|[のでは、。]/.test(p)) || cands.find(isName) || '';
+    if (!site.top) return '';
+    const d = site.top.doc;
+    const og = d.querySelector('meta[property="og:site_name"]');
+    const foot = (d.querySelector('footer') ? d.querySelector('footer').textContent : site.top.text.slice(-600));
+    const copy = (/(?:©|&copy;|copyright)\s*(?:\d{4}\s*)?[-–]?\s*(?:\d{4}\s*)?([^\n]{2,40})/i.exec(foot) || [])[1] || '';
+    const srcs = [og && og.content, site.top.title, copy, [...d.querySelectorAll('header img[alt], .logo img[alt], h1 img[alt], a[href="/"] img[alt]')].map(x => x.alt).join(' / '), [...d.querySelectorAll('h1')].map(x => x.textContent).join(' / ')].map(s => (s || '').replace(/\s+/g, ' '));
+    const re = /[^\s　|｜、。,「」『』（）()【】\[\]:：\/\-–―~〜]{1,18}?(?:歯科口腔外科クリニック|歯科医院|歯科クリニック|デンタルクリニック|デンタルオフィス|歯科室|歯科|クリニック|医院|病院|診療所)/g;
+    const generic = new Set(WD.TERMS.dental.concat(WD.TERMS.medical, ['歯科', '歯科医院', '歯科クリニック', 'クリニック', '医院', '病院', '診療所', '一般歯科', '小児歯科', '矯正歯科', '審美歯科', '予防歯科', '訪問歯科', '当院', '当クリニック']));
+    const clean = t => t.replace(/^.*(?:なら|といえば|お探しの方は|お探しなら)/, '').replace(/^(?:医療法人(?:社団|財団)?\S*?会)/, '').replace(/^[はがをにでのへと]/, '');
+    const score = {};
+    srcs.forEach((s, n) => (s.match(re) || []).map(clean).forEach(t => {
+      if (t.length < 3 || generic.has(t) || /[市区町村]の歯科$|の歯医者|歯医者/.test(t) && !/歯科|クリニック|医院/.test(t.replace(/歯医者/g, ''))) return;
+      if (/^.{0,6}[市区町村](?:の|で)/.test(t)) t = t.replace(/^.*?[市区町村](?:の|で)(?:優しい|評判の)?/, '');
+      if (t.length < 3 || generic.has(t)) return;
+      score[t] = score[t] || 0; }));
+    const toks = Object.keys(score);
+    toks.forEach(t => { score[t] = srcs.filter(s => s.includes(t)).length * 10 + (srcs[0].includes(t) ? 5 : 0) + (srcs[2].includes(t) ? 3 : 0) - (/[をはが]|なら|です/.test(t) ? 8 : 0) - t.length * 0.1; });
+    return toks.sort((x, y) => score[y] - score[x])[0] || '';
   };
 
   // 検索結果（Yahoo! JAPAN の検索結果ページを読みます。順位は Google とほぼ同じ並び）
