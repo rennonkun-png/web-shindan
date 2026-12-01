@@ -92,7 +92,7 @@
       const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過。全体で 1〜2 分ほどかかります）`);
       const mk = label => m => { status[label] = m; show(); };
       timer = setInterval(show, 1000);
-      gemTried = false; gemDead = ''; gemModel = null; gemPlain = false; gemNote = '';
+      gemTried = false; gemDead = ''; gemModel = null; gemPlain = false; gemNote = ''; gemOk = false;
       const cfg = await WD.serverConfig();
       const placesOn = !!(S.placesKey || cfg.places), geminiOn = !!(S.geminiKey || cfg.gemini);
       const self = await WD.analyzeSite(input.url, { label: '自院', maxPages, keywords: input.keywords, psi: false, log: mk('自院') });
@@ -239,7 +239,7 @@
   }
   // Gemini を呼ぶ。設定のモデルが無料枠で使えないときは、使えるモデルを自動で探して切り替える。
   // Google 検索つきがどのモデルでも使えないときは、検索なしで使えるかを試す（gemPlain）
-  let gemModel = null, gemTried = false, gemDead = '', gemPlain = false, gemNote = '';
+  let gemModel = null, gemTried = false, gemDead = '', gemPlain = false, gemNote = '', gemOk = false;
   const gemErr = r => { if (!r) return '応答なし'; if (!r.error) return ''; const e = r.error;
     const q = (JSON.stringify(e.details || '').match(/"quotaId":"([^"]+)"/) || [])[1] || '';
     return (e.status === 'RESOURCE_EXHAUSTED' || e.code === 429 ? '無料枠の上限' : 'エラー') + `（${(e.message || String(e)).replace(/\s+/g, ' ').slice(0, 160)}${q ? '／' + q : ''}）`; };
@@ -250,11 +250,11 @@
       const body = { contents: [{ parts: [{ text }] }] }; if (!plain) body.tools = [{ google_search: {} }];
       const r = await WD.api('gemini', { model: m, body }, S.geminiKey);
       const perMin = r && r.error && /PerMinute/i.test(JSON.stringify(r.error.details || ''));
-      if (perMin && t === 0) { await new Promise(z => setTimeout(z, 20000)); continue; }   // 1 分あたりの回数制限なら少し待ってやり直す
+      if (perMin && t === 0 && gemOk) { await new Promise(z => setTimeout(z, 20000)); continue; }   // 一度は通ったモデルが 1 分あたりの制限に当たったときだけ、待ってやり直す
       return r; } };
     const cur = gemModel || S.geminiModel || 'gemini-flash-latest';
     let r = await call(cur, gemPlain);
-    if (r && r.candidates) return r;
+    if (r && r.candidates) { gemOk = true; return r; }
     if (gemTried) return r;
     gemTried = true;
     const first = gemErr(r);
@@ -262,16 +262,16 @@
     const names = ((list && list.models) || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
       .filter(n => /^gemini-/.test(n) && /flash/.test(n) && !/image|tts|audio|live|embed|native|computer|robotics/.test(n))
       .sort((a, b) => (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0) || (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0) || b.localeCompare(a, 'en', { numeric: true }));
-    const cands = [cur].concat(names).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 9);
+    const cands = [cur].concat(names).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 4);   // 探すのは 4 つまで（待ち時間を延ばさない）
     for (const n of cands.slice(1)) {
       const x = await call(n, false);
-      if (x && x.candidates) { gemModel = n; S.geminiModel = n; saveSettings(); return x; }
+      if (x && x.candidates) { gemOk = true; gemModel = n; S.geminiModel = n; saveSettings(); return x; }
     }
     // 検索つきは全滅。検索なしなら使えるかを確かめる
-    for (const n of cands) {
+    for (const n of cands.slice(0, 3)) {
       const x = await call(n, true);
       if (x && x.candidates) {
-        gemModel = n; S.geminiModel = n; saveSettings(); gemPlain = true;
+        gemOk = true; gemModel = n; S.geminiModel = n; saveSettings(); gemPlain = true;
         gemNote = `このキーの無料枠では「Google 検索つき」の AI が使えませんでした（${first}）。AIO の質問は検索なしの AI（${n}）で確認しました。Google マップの評価は検索が必要なため手入力です。`;
         return needSearch ? { error: { message: 'Google 検索つきの AI が無料枠で使えないため確認できません' } } : x;
       }
