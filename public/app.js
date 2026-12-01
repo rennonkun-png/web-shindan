@@ -259,16 +259,22 @@
     gemTried = true;
     const first = gemErr(r);
     const list = await WD.api('gemini_models', {}, S.geminiKey);
-    const names = ((list && list.models) || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
-      .filter(n => /^gemini-/.test(n) && /flash/.test(n) && !/image|tts|audio|live|embed|native|computer|robotics/.test(n))
-      .sort((a, b) => (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0) || (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0) || b.localeCompare(a, 'en', { numeric: true }));
-    const cands = [cur].concat(names).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 4);   // 探すのは 4 つまで（待ち時間を延ばさない）
+    const all = ((list && list.models) || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
+      .filter(n => !/image|tts|audio|live|embed|native|computer|robotics|veo|imagen|aqa|learnlm|guard/.test(n));
+    const byNew = (x, y) => (/preview|exp/.test(x) ? 1 : 0) - (/preview|exp/.test(y) ? 1 : 0) || y.localeCompare(x, 'en', { numeric: true });
+    // 無料枠はモデルごとに違うので、通常版・軽量版（lite）を新しい順に広く試す。断られた呼び出しはすぐ返るので時間はかからない
+    const flash = all.filter(n => /^gemini-/.test(n) && /flash/.test(n) && !/lite/.test(n)).sort(byNew);
+    const lite = all.filter(n => /^gemini-/.test(n) && /lite/.test(n)).sort(byNew);
+    const gemma = all.filter(n => /^gemma-/.test(n)).sort(byNew);
+    const uniq = arr => arr.filter((x, i) => x && arr.indexOf(x) === i);
+    const cands = uniq([cur].concat(flash.slice(0, 6), lite.slice(0, 6)));
     for (const n of cands.slice(1)) {
       const x = await call(n, false);
       if (x && x.candidates) { gemOk = true; gemModel = n; S.geminiModel = n; saveSettings(); return x; }
     }
-    // 検索つきは全滅。検索なしなら使えるかを確かめる
-    for (const n of cands.slice(0, 3)) {
+    // 検索つきは全滅。検索なしなら使えるかを確かめる（Gemma も含める）
+    const plainCands = uniq(cands.concat(gemma.slice(0, 3)));
+    for (const n of plainCands) {
       const x = await call(n, true);
       if (x && x.candidates) {
         gemOk = true; gemModel = n; S.geminiModel = n; saveSettings(); gemPlain = true;
@@ -276,7 +282,7 @@
         return needSearch ? { error: { message: 'Google 検索つきの AI が無料枠で使えないため確認できません' } } : x;
       }
     }
-    gemDead = `Gemini を無料枠で使えませんでした：${first}。検索なしでも使えませんでした。試したモデル：${cands.join(', ')}`;
+    gemDead = `Gemini を無料枠で使えませんでした：${first}。検索なしでも使えませんでした。試したモデル：${plainCands.join(', ')}`;
     return { error: { message: gemDead } };
   }
 
