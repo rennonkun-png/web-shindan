@@ -1,1 +1,3 @@
 places-usage.json
+node_modules/
+.netlify/

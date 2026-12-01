@@ -1,0 +1,18 @@
+# Netlify の設定。GitHub のリポジトリを Netlify につなぐと、更新のたびに自動で公開されます
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+# 検索エンジンに載せない
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

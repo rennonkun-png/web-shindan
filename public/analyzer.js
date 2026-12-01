@@ -5,11 +5,23 @@
   const isGAS = () => !!(window.google && google.script && google.script.run);
   const gasCall = (fn, ...args) => new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...args));
 
+  // サーバーへの呼び出し。合言葉が設定されているサーバーでは、最初に 1 回だけ聞いてブラウザに保存します
+  const getCode = () => { try { return localStorage.getItem('wd_code') || ''; } catch { return ''; } };
+  async function server(path, opt) {
+    for (let t = 0; t < 3; t++) {
+      const o = Object.assign({}, opt, { headers: Object.assign({}, opt && opt.headers, { 'X-Access-Code': encodeURIComponent(getCode()) }) });
+      const r = await fetch(path, o);
+      if (r.status !== 401) return await r.json();
+      const c = prompt(t ? '合言葉が違います。もう一度入れてください' : 'このツールの合言葉を入れてください');
+      if (c == null) return { ok: false, error: '合言葉が必要です' };
+      try { localStorage.setItem('wd_code', c.trim()); } catch {}
+    }
+    return { ok: false, error: '合言葉が違います' };
+  }
   WD.fetchPage = async function (url) {
     try {
       if (isGAS()) return await gasCall('fetchPage', url);
-      const r = await fetch('api/fetch?url=' + encodeURIComponent(url));
-      return await r.json();
+      return await server('api/fetch?url=' + encodeURIComponent(url));
     } catch (e) { return { ok: false, url, error: String(e && e.message || e) }; }
   };
 
@@ -21,7 +33,7 @@
         ['performance', 'seo', 'accessibility', 'best-practices'].forEach(c => q.append('category', c));
         j = await (await fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' + q)).json();
       } else if (isGAS()) j = await gasCall('psi', url);
-      else j = await (await fetch('api/psi?url=' + encodeURIComponent(url))).json();
+      else j = await server('api/psi?url=' + encodeURIComponent(url));
       if (!j || j.error || !j.lighthouseResult) {
         const msg = j && j.error ? (j.error.message || String(j.error)) : '応答なし';
         return { error: /quota|Quota|429/.test(msg) ? 'PageSpeed の無料枠を使い切りました（設定で自分の API キーを入れてください）' : msg };
@@ -194,12 +206,14 @@
   WD.api = async function (kind, payload, key) {
     try {
       if (isGAS()) return await gasCall('apiCall', kind, payload, key || '');
-      const r = await fetch('api/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload, key: key || '' }) });
-      return await r.json();
+      // Gemini は応答に時間がかかることがあるので、キーが画面の設定にあるときはブラウザから直接呼ぶ
+      if (key && kind === 'gemini') return await (await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(payload.model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(payload.body) })).json();
+      if (key && kind === 'gemini_models') return await (await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } })).json();
+      return await server('api/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload, key: key || '' }) });
     } catch (e) { return { error: { message: String(e && e.message || e) } }; }
   };
   WD.serverConfig = async function () {
-    try { return isGAS() ? await gasCall('getConfig') : await (await fetch('api/config')).json(); } catch { return {}; }
+    try { return isGAS() ? await gasCall('getConfig') : await server('api/config'); } catch { return {}; }
   };
 
   // ── 1 サイト分を調べる ──────────────────────────────

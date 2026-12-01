@@ -91,7 +91,20 @@ PSI_API_KEY=AIza... node server.js
 
 無料枠のあるホスティング（Cloud Run・Render など）にもそのまま置けます。社内・ローカルのアドレスは取得しないようにしてあります。
 
-### B. Google Apps Script で公開する（社内の Google アカウントだけで使える・サーバー不要）
+### B. Netlify で公開する（更新のたびのコピー＆ペーストが不要）
+
+GitHub のリポジトリを Netlify につなぐと、リポジトリが更新されるたびに自動で公開されます。設定は `netlify.toml` に入っているので、Netlify 側で入力するものはありません。
+
+1. このフォルダを GitHub のリポジトリに置く。
+2. [Netlify](https://app.netlify.com/) で「Add new site → Import an existing project」からそのリポジトリを選び、そのまま「Deploy」。
+3. 表示された URL（`https://〇〇.netlify.app`）が公開先です。
+
+- **検索に載せない設定（noindex）** は入っています（`X-Robots-Tag` と `meta robots`）。ただし URL を知っている人は誰でも開けます。
+- **合言葉をかける場合**：Netlify の「Site configuration → Environment variables」に `ACCESS_CODE` を追加して再デプロイすると、最初の利用時に合言葉を聞くようになります（HP の読み込みなどサーバーを通る処理が、合言葉なしでは動かなくなります）。
+- キーをサーバー側に置く場合は、同じ画面で `PSI_API_KEY` `GEMINI_API_KEY` `PLACES_API_KEY` を追加します。Places の月ごとの回数カウントは Netlify では保持されないので、Google 側の上限（上の手順 2）を必ず設定してください。
+- ドラッグ＆ドロップでの公開（Netlify Drop）は、HP を読み込むためのサーバー側の処理が動かないので使えません。
+
+### C. Google Apps Script で公開する（社内の Google アカウントだけで使える・サーバー不要）
 
 1. `node build-gas.js` を実行して `gas/index.html` を作る（作成済みのものも同梱）。
 2. [script.google.com](https://script.google.com) で新しいプロジェクトを作り、`gas/Code.gs` の中身を `コード.gs` に貼る。
