@@ -132,6 +132,12 @@
         placeComps = meoAuto.comps || [];
         mk('MEO')(meoAuto.error ? `Google マップ：取得できず（${meoAuto.error}）` : 'Google マップ：完了');
       }
+      // Places のキーがなく Gemini のキーがあるときは、AI に Google 検索で調べさせる（カード登録なし・参考値）
+      if (!placesOn && geminiOn && input.name && !self.error) {
+        mk('MEO')('Google マップの評価を AI で確認中…');
+        meoAuto = await fetchMeoByAi(input);
+        mk('MEO')(meoAuto.error ? `Google マップ：AI で確認できず（${meoAuto.error}）` : 'Google マップ：完了');
+      }
       // 比較する医院（空欄なら自動で選ぶ）
       if (!input.comps.length && !self.error) {
         const n = Math.max(0, Math.min(5, +S.autoComps || 3));
@@ -176,7 +182,7 @@
         self: { lite: WD.lite(self), auto: WD.evaluate(self, input, null) },
         comps: compRes.filter(Boolean), kw,
         manual: Object.assign({}, prev ? prev.manual : {}, meoAuto && !meoAuto.error ? meoAuto.manual : {}),
-        meoAuto: meoAuto && !meoAuto.error ? { at: new Date().toISOString(), name: meoAuto.name, mapsUrl: meoAuto.mapsUrl } : null,
+        meoAuto: meoAuto && !meoAuto.error ? { at: new Date().toISOString(), name: meoAuto.name, mapsUrl: meoAuto.mapsUrl, ai: !!meoAuto.ai } : null,
         citation: Object.assign({}, prev ? prev.citation : {}, citAuto), citAuto: Object.keys(citAuto),
         aio: prev ? prev.aio : {}, aioAuto: {},
         aioQs: prev ? prev.aioQs : null, vis: prev ? prev.vis : {}, ringVis: prev ? prev.ringVis : {}, opts: prev ? prev.opts : freshOpts()
@@ -224,6 +230,24 @@
     }
     return { manual, comps, name: p.displayName && p.displayName.text, mapsUrl: p.googleMapsUri };
   }
+  // AI（Gemini＋Google 検索）に Google マップの評価と口コミ件数を調べさせる
+  async function fetchMeoByAi(input) {
+    const q = `「${input.name}」（${input.area || ''}、公式サイト ${input.url}）の Google マップ（Google ビジネスプロフィール）での評価（星の平均）と口コミ（クチコミ）の件数を、Google 検索で調べてください。` +
+      `他のサイト（EPARK、Caloo など）の評価は使わないでください。確認できない項目は null にし、推測はしないでください。` +
+      `答えは次の JSON だけにしてください：{"rating": 数値または null, "reviews": 整数または null}`;
+    const r = await WD.api('gemini', { model: S.geminiModel || 'gemini-flash-latest', body: { contents: [{ parts: [{ text: q }] }], tools: [{ google_search: {} }] } }, S.geminiKey);
+    if (!r || r.error || !r.candidates) return { error: r && r.error ? (r.error.message || String(r.error)) : '応答なし' };
+    const text = ((r.candidates[0].content || {}).parts || []).map(p => p.text || '').join('');
+    const m = /\{[^{}]*"rating"[^{}]*\}/.exec(text);
+    let j = null; try { j = m && JSON.parse(m[0]); } catch {}
+    if (!j) return { error: 'AI の回答を読み取れませんでした' };
+    const rating = +j.rating, reviews = parseInt(j.reviews, 10);
+    const manual = {};
+    if (rating >= 1 && rating <= 5) manual.rating = String(Math.round(rating * 10) / 10);
+    if (reviews >= 0) manual.reviews = String(reviews);
+    if (!Object.keys(manual).length) return { error: 'AI では評価を確認できませんでした' };
+    return { manual, comps: [], name: input.name, ai: true };
+  }
   const norm = t => String(t || '').replace(/[\s　・\-‐－]/g, '').toLowerCase();
   async function runAio(n) {
     const q = state.aioQs[n];
@@ -256,6 +280,7 @@
         k.rank ? { s: k.rank <= 5 ? 'good' : k.rank <= 10 ? 'warn' : 'bad', v: `${k.rank} 位`, d: on + (k.local ? '・地図枠に表示あり' : '') } :
         { s: 'bad', v: `${k.depth} 位以内に表示なし`, d: on + (k.local ? '・地図枠に表示あり' : '') };
     });
+    if (state.meoAuto && state.meoAuto.ai) ['meo_rating', 'meo_count'].forEach(id => { if (out[id] && out[id].s !== 'na') out[id].d = 'AI（Gemini＋Google 検索）で確認した参考値'; });
     out.kw_gap = gapResult();
     return out;
   }
@@ -417,7 +442,7 @@
     const q = s => encodeURIComponent(s);
     $('#tab-manual').innerHTML = `
       <p class="lead">ここは費用をかけないために、担当者が実際のページを見て入れる所です。「開く」ボタンで該当ページが開きます。入れた内容はすぐ保存されます。</p>
-      <section class="card wide"><header><h3>Google マップ（MEO）</h3><span class="cnt">${state.meoAuto ? `自動で取得済み（${esc(state.meoAuto.name || '')}）。違う医院なら手で直してください` : '手入力（設定に Google Places の API キーを入れると自動で取得します）'}</span><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
+      <section class="card wide"><header><h3>Google マップ（MEO）</h3><span class="cnt">${state.meoAuto ? (state.meoAuto.ai ? '評価と口コミ件数は AI（Gemini＋Google 検索）で確認した参考値です。お客様に出す前に「Google マップを開く」で確かめてください' : `自動で取得済み（${esc(state.meoAuto.name || '')}）。違う医院なら手で直してください`) : '手入力（設定に Gemini の API キーを入れると、評価と口コミ件数を自動で確認します）'}</span><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
         <div class="mgrid">
           <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}" placeholder="4.6"></label>
           <label>口コミの件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}" placeholder="14"></label>
@@ -609,8 +634,8 @@
       <label>PageSpeed Insights の API キー（無料）<input id="sPsi" value="${esc(S.psiKey)}" placeholder="AIza…"></label>
       <p class="hint">キーなしだと共用の無料枠がすぐ上限になります。<a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noopener">取得方法 ↗</a>（Google アカウントで無料・1 日 25,000 回まで）。キーはこのブラウザにだけ保存されます。</p>
       <div class="grid2">
-        <label>Google Places の API キー（MEO と近くの競合を自動取得）<input id="sPlaces" value="${esc(S.placesKey)}" placeholder="AIza…"></label>
-        <label>Gemini の API キー（AI の回答を自動確認）<input id="sGemini" value="${esc(S.geminiKey)}" placeholder="AIza…"></label>
+        <label>Google Places の API キー（任意。MEO をより正確に自動取得）<input id="sPlaces" value="${esc(S.placesKey)}" placeholder="AIza…"></label>
+        <label>Gemini の API キー（AI の回答と、Google マップの評価を自動確認。カード登録なし）<input id="sGemini" value="${esc(S.geminiKey)}" placeholder="AIza…"></label>
         <label>Gemini のモデル名<input id="sGModel" value="${esc(S.geminiModel)}"></label>
         <label>比較医院を空欄にしたとき自動で選ぶ数（0〜5）<input id="sAutoComps" type="number" min="0" max="5" value="${esc(S.autoComps)}"></label>
       </div>
