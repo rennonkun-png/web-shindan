@@ -29,6 +29,7 @@ async function assertPublicUrl(u) {
   const url = new URL(u);
   if (!/^https?:$/.test(url.protocol)) throw new Error('http / https 以外は取得できません');
   const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (process.env.WD_SKIP_DNS_CHECK === '1' && !net.isIP(host)) return url;   // プロキシ経由でしか名前解決できない環境の検証用
   const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
   if (!addrs.length || addrs.some(a => isPrivateIp(a.address))) throw new Error('社内・ローカルのアドレスは取得できません');
   return url;
@@ -108,6 +109,26 @@ async function psi(target, key) {
   return trimPsi(await res.json());
 }
 
+// Google Places（MEO）と Gemini（AI の回答確認）。キーは画面の設定か環境変数 PLACES_API_KEY / GEMINI_API_KEY
+async function apiCall(kind, payload, key) {
+  if (kind === 'places') {
+    const k = key || process.env.PLACES_API_KEY;
+    if (!k) return { error: { message: 'Google Places の API キーが未設定です' } };
+    const r = await fetch('https://places.googleapis.com/v1/places:searchText', { method: 'POST', signal: AbortSignal.timeout(30000),
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': String(payload.mask || '') }, body: JSON.stringify(payload.body) });
+    return await r.json();
+  }
+  if (kind === 'gemini') {
+    const k = key || process.env.GEMINI_API_KEY;
+    if (!k) return { error: { message: 'Gemini の API キーが未設定です' } };
+    const model = String(payload.model || 'gemini-flash-latest').replace(/[^\w.\-]/g, '');
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', signal: AbortSignal.timeout(90000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k }, body: JSON.stringify(payload.body) });
+    return await r.json();
+  }
+  return { error: { message: 'unknown kind' } };
+}
+
 function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -125,7 +146,13 @@ http.createServer(async (req, res) => {
       try { return send(res, 200, await psi(u.searchParams.get('url'), u.searchParams.get('key'))); }
       catch (e) { return send(res, 200, { error: { message: String(e && e.message || e) } }); }
     }
-    if (u.pathname === '/api/config') return send(res, 200, { serverPsiKey: !!process.env.PSI_API_KEY });
+    if (u.pathname === '/api/config') return send(res, 200, { psi: !!process.env.PSI_API_KEY, places: !!process.env.PLACES_API_KEY, gemini: !!process.env.GEMINI_API_KEY });
+    if (u.pathname === '/api/call' && req.method === 'POST') {
+      let raw = '';
+      for await (const ch of req) { raw += ch; if (raw.length > 200000) break; }
+      try { const { kind, payload, key } = JSON.parse(raw); return send(res, 200, await apiCall(kind, payload, key)); }
+      catch (e) { return send(res, 200, { error: { message: String(e && e.message || e) } }); }
+    }
     let p = path.normalize(decodeURIComponent(u.pathname)).replace(/^([/\\])+/, '');
     if (!p) p = 'index.html';
     const file = path.join(PUBLIC, p);

@@ -15,11 +15,11 @@
   // ── 設定 ─────────────────────────────────────────
   function defaults() {
     return { psiKey: '', brand: 'GENOVA', reportTitle: 'WEB 診断レポート', products: WD.DEFAULT_PRODUCTS, portals: WD.DEFAULT_PORTALS,
-      aioTemplate: WD.AIO_TEMPLATE, productMap: {} };
+      aioTemplate: WD.AIO_TEMPLATE, productMap: {}, placesKey: '', geminiKey: '', geminiModel: 'gemini-flash-latest', autoComps: 3 };
   }
   let S = Object.assign(defaults(), LS.get('wd_settings', {}));
   const saveSettings = () => LS.set('wd_settings', S);
-  const prodsOf = id => { if (S.productMap[id]) return S.productMap[id]; const c = WD.CHECKS.find(x => x.id === id); if (c) return c.products; if (id.startsWith('cit_')) return ['mdoc']; if (id.startsWith('aio_')) return ['mdoc', 'hp']; return []; };
+  const prodsOf = id => { if (S.productMap[id]) return S.productMap[id]; const c = WD.CHECKS.find(x => x.id === id); if (c) return c.products; if (id.startsWith('cit_')) return ['mdoc']; if (id.startsWith('aio_')) return ['mdoc', 'hp']; if (id.startsWith('kw_')) return ['hp', 'mdoc', 'ads']; return []; };
   const prodName = id => (S.products.find(p => p.id === id) || {}).name || id;
 
   // ── 状態 ─────────────────────────────────────────
@@ -62,9 +62,14 @@
     $('#kw').value = (i.keywords || []).join('、'); $('#comps').value = (i.comps || []).map(c => `${c.name} ${c.url}`).join('\n');
     $('#usePsi').checked = i.psi !== false;
   }
+  // 自動で判定した値はフォームには戻さない（次に別の医院を調べるとき残らないように）
+  function formView(i) {
+    const a = i.auto || [];
+    return Object.assign({}, i, { name: a.includes('医院名') ? '' : i.name, area: a.includes('エリア') ? '' : i.area, keywords: a.includes('キーワード') ? [] : i.keywords, comps: a.includes('比較医院') ? [] : i.comps });
+  }
   function showForm(open) {
     $('#form').hidden = !open; $('#summary').hidden = open || !state;
-    if (state) $('#sumText').innerHTML = `<b>${esc(state.input.name || state.input.url)}</b><span>${esc(state.input.url)}</span><span>${esc([state.input.area, state.input.keywords.join('、')].filter(Boolean).join('／'))}</span>`;
+    if (state) $('#sumText').innerHTML = `<b>${esc(state.input.name || state.input.url)}</b><span>${esc(state.input.url)}</span><span>${esc([state.input.area, state.input.keywords.join('、')].filter(Boolean).join('／'))}${state.input.auto && state.input.auto.length ? `（${esc(state.input.auto.join('・'))}は自動判定）` : ''}</span>`;
   }
   $('#editBtn').addEventListener('click', () => showForm(true));
 
@@ -84,41 +89,152 @@
     let timer;
     try {
       const status = {};
-      const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過。PageSpeed は 1 院 30〜60 秒かかります）`);
+      const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過。全体で 1〜2 分ほどかかります）`);
       const mk = label => m => { status[label] = m; show(); };
       timer = setInterval(show, 1000);
-      const selfP = WD.analyzeSite(input.url, { label: '自院', maxPages, keywords: input.keywords, psi: input.psi, psiKey: S.psiKey, log: mk('自院') });
+      const cfg = await WD.serverConfig();
+      const placesOn = !!(S.placesKey || cfg.places), geminiOn = !!(S.geminiKey || cfg.gemini);
+      const self = await WD.analyzeSite(input.url, { label: '自院', maxPages, keywords: input.keywords, psi: false, log: mk('自院') });
+      const psiSelfP = input.psi && !self.error ? WD.runPSI(input.url, S.psiKey) : Promise.resolve(null);
+      mk('自院')('自院：HP の確認が完了');
+      // 空欄は HP から自動で判定
+      input.auto = [];
+      if (!self.error) {
+        if (!input.name) { input.name = WD.detectName(self); if (input.name) input.auto.push('医院名'); }
+        if (!input.area) { input.area = WD.detectArea(self); if (input.area) input.auto.push('エリア'); }
+        if (!input.keywords.length) { input.keywords = WD.detectKeywords(self); input.auto.push('キーワード'); }
+      }
+      const selfHost = (self.host || new URL(input.url).hostname).replace(/^www\./, '');
+      const same = h => h.replace(/^www\./, '') === selfHost;
+      // キーワードごとの検索順位
+      const kw = [];
+      const pool = {};
+      if (!self.error && input.area) {
+        for (const k of input.keywords) {
+          const q = `${input.area} ${k}`;
+          mk('検索')(`検索順位を確認中：「${q}」`);
+          const r = await WD.webSearch(q, 2);
+          const idx = r.organic.findIndex(o => same(o.host));
+          const t = k === '歯医者' ? null : (self.terms || {})[k];
+          kw.push({ kw: k, q, ok: r.ok, error: r.error || '', rank: idx >= 0 ? idx + 1 : null, url: idx >= 0 ? r.organic[idx].url : '', depth: r.organic.length,
+            local: r.local.some(o => same(o.host)), inTitle: k === '歯医者' ? /歯医者|歯科/.test(self.top.title || '') : (self.top.title || '').includes(k), page: !!(t && t.page), count: self.allText.split(k === '歯医者' ? /歯医者|歯科/ : k).length - 1,
+            top: r.organic.slice(0, 5).map(o => o.host) });
+          r.local.forEach((o, n) => { if (!same(o.host) && WD.isClinicSite(o)) { pool[o.host] = pool[o.host] || { url: o.url, host: o.host, score: 0 }; pool[o.host].score += 12 - n; } });
+          r.organic.forEach((o, n) => { if (!same(o.host) && WD.isClinicSite(o)) { pool[o.host] = pool[o.host] || { url: new URL(o.url).origin + '/', host: o.host, score: 0 }; pool[o.host].score += Math.max(1, 10 - n); } });
+        }
+        mk('検索')('検索順位：完了');
+      }
+      // MEO（Google Places。キーがあるときだけ）
+      let meoAuto = null, placeComps = [];
+      if (placesOn && input.name) {
+        mk('MEO')('Google マップの情報を取得中…');
+        meoAuto = await fetchPlaces(input, selfHost);
+        placeComps = meoAuto.comps || [];
+        mk('MEO')(meoAuto.error ? `Google マップ：取得できず（${meoAuto.error}）` : 'Google マップ：完了');
+      }
+      // 比較する医院（空欄なら自動で選ぶ）
+      if (!input.comps.length && !self.error) {
+        const n = Math.max(0, Math.min(5, +S.autoComps || 3));
+        const fromPlaces = placeComps.filter(c => c.url).map(c => ({ url: c.url, name: c.name, meo: { rating: c.rating, reviews: c.reviews } }));
+        const fromSearch = Object.values(pool).sort((x, y) => y.score - x.score).map(c => ({ url: c.url, name: c.host }));
+        const seen = new Set();
+        input.comps = fromPlaces.concat(fromSearch).filter(c => { try { const h = new URL(c.url).hostname.replace(/^www\./, ''); if (seen.has(h) || h === selfHost) return false; seen.add(h); return true; } catch { return false; } }).slice(0, n);
+        input.comps.forEach(c => { c.auto = true; });
+        if (input.comps.length) input.auto.push('比較医院');
+      } else if (placeComps.length) {
+        input.comps.forEach(c => { const h = new URL(c.url).hostname.replace(/^www\./, ''); const p = placeComps.find(x => x.url && new URL(x.url).hostname.replace(/^www\./, '') === h); if (p) c.meo = { rating: p.rating, reviews: p.reviews }; });
+      }
       const compRes = [];
       let ci = 0;
       const compP = Promise.all(Array.from({ length: Math.min(3, input.comps.length) }, async () => {
         while (ci < input.comps.length) {
           const k = ci++; const c = input.comps[k];
           const site = await WD.analyzeSite(c.url, { label: c.name, maxPages: 6, keywords: input.keywords, psi: input.psi, psiKey: S.psiKey, log: mk(c.name) });
-          compRes[k] = { name: c.name, lite: WD.lite(site), auto: WD.evaluate(site, input, null) };
+          if (c.auto && !site.error) { const nm = WD.detectName(site); if (nm) c.name = nm; }
+          compRes[k] = { name: c.name, meo: c.meo || null, lite: WD.lite(site), auto: WD.evaluate(site, input, null) };
           mk(c.name)(`${c.name}：完了`);
         }
       }));
-      const self = await selfP; mk('自院')('自院：完了');
+      // ポータル掲載（検索で確認）
+      const citAuto = {};
+      if (!self.error && input.name && kw.some(k => k.ok)) {
+        for (const p of S.portals.filter(p => p.domain)) {
+          mk('ポータル')(`ポータル掲載を確認中：${p.name}`);
+          const r = await WD.webSearch(`site:${p.domain} ${input.name}`, 1);
+          if (!r.ok && r.error !== '検索結果を読み取れませんでした') continue;
+          const core = input.name.replace(/\s|　|医療法人.*?会/g, '');
+          citAuto[p.name] = r.organic.some(o => o.host.includes(p.domain.replace(/^www\./, '')) && o.title.replace(/\s|　/g, '').includes(core.slice(0, Math.min(core.length, 8)))) ? 'y' : 'n';
+        }
+        mk('ポータル')('ポータル掲載：完了');
+      }
+      if (input.psi) mk('自院')('自院：PageSpeed Insights の結果を待っています…');
+      self.psi = await psiSelfP; mk('自院')('自院：完了');
       await compP;
       const prev = state && state.input.url === input.url ? state : null;
       state = {
         id: Date.now().toString(36), createdAt: new Date().toISOString(), input, focus,
         self: { lite: WD.lite(self), auto: WD.evaluate(self, input, null) },
-        comps: compRes.filter(Boolean),
-        manual: prev ? prev.manual : {}, citation: prev ? prev.citation : {}, aio: prev ? prev.aio : {},
+        comps: compRes.filter(Boolean), kw,
+        manual: Object.assign({}, prev ? prev.manual : {}, meoAuto && !meoAuto.error ? meoAuto.manual : {}),
+        meoAuto: meoAuto && !meoAuto.error ? { at: new Date().toISOString(), name: meoAuto.name, mapsUrl: meoAuto.mapsUrl } : null,
+        citation: Object.assign({}, prev ? prev.citation : {}, citAuto), citAuto: Object.keys(citAuto),
+        aio: prev ? prev.aio : {}, aioAuto: {},
         aioQs: prev ? prev.aioQs : null, vis: prev ? prev.vis : {}, ringVis: prev ? prev.ringVis : {}, opts: prev ? prev.opts : freshOpts()
       };
       if (!state.aioQs) state.aioQs = defaultAioQs(input);
+      if (geminiOn && !self.error && input.name) {
+        for (let n = 0; n < state.aioQs.length; n++) { mk('AI')(`AI の回答を確認中（${n + 1} / ${state.aioQs.length}）…`); await runAio(n); }
+        mk('AI')('AI の回答：完了');
+      }
+      state.autoInfo = { places: placesOn, gemini: geminiOn, search: kw.some(k => k.ok) };
       initVis();
       logEl.hidden = true;
       if (self.error) log(`自院の HP を取得できませんでした：${self.error}`);
       $('#doneNote').textContent = `${Math.round((Date.now() - t0) / 1000)} 秒で完了・自院 ${state.self.lite.pageCount} ページを確認`;
-      showForm(false); renderFocusChips(); renderAll(); persist(); showTab('pick');
+      fillInput(formView(state.input)); showForm(false); renderFocusChips(); renderAll(); persist(); showTab('pick');
       $('#workspace').hidden = false;
       window.scrollTo({ top: 0 });
     } catch (e) { console.error(e); log('エラー：' + (e.message || e)); }
     finally { clearInterval(timer); $('#run').disabled = false; }
   });
+
+  async function fetchPlaces(input, selfHost) {
+    const mask = f => f.map(x => 'places.' + x).join(',');
+    const r = await WD.api('places', { body: { textQuery: `${input.name} ${input.area || ''}`.trim(), languageCode: 'ja', regionCode: 'JP', maxResultCount: 3 },
+      mask: mask(['displayName', 'rating', 'userRatingCount', 'websiteUri', 'nationalPhoneNumber', 'formattedAddress', 'photos', 'reviews', 'googleMapsUri']) }, S.placesKey);
+    if (!r || r.error) return { error: r && r.error ? (r.error.message || String(r.error)) : '応答なし' };
+    const ps = r.places || [];
+    const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+    const p = ps.find(x => host(x.websiteUri) === selfHost) || ps[0];
+    if (!p) return { error: 'Google マップに見つかりませんでした' };
+    const rv = p.reviews || [];
+    const txt = rv.map(x => (x.originalText && x.originalText.text) || (x.text && x.text.text) || '').join(' ');
+    const times = rv.map(x => new Date(x.publishTime)).filter(d => !isNaN(d));
+    const manual = { rating: p.rating != null ? String(p.rating) : '', reviews: p.userRatingCount != null ? String(p.userRatingCount) : '',
+      photos: (p.photos || []).length >= 10 ? '10+' : (p.photos || []).length ? '1-9' : '0', hpLink: p.websiteUri ? 'y' : 'n', phone: p.nationalPhoneNumber || '' };
+    if (times.length) manual.latestDays = String(Math.floor((Date.now() - Math.max(...times)) / 86400000));
+    if (rv.length) { manual.low = String(Math.min(3, rv.filter(x => x.rating <= 2).length)); manual.waitComplaint = /待ち時間|待たされ|会計.{0,6}(遅|待)|待つ/.test(txt) ? 'y' : 'n'; manual.phoneComplaint = /電話.{0,8}(つながら|繋がら|出ない|出な)/.test(txt) ? 'y' : 'n'; }
+    // 近くの同じ診療の医院
+    let comps = [];
+    if (input.area) {
+      const c = await WD.api('places', { body: { textQuery: `${input.area} ${input.keywords[0] || 'クリニック'}`, languageCode: 'ja', regionCode: 'JP', maxResultCount: 10 },
+        mask: mask(['displayName', 'rating', 'userRatingCount', 'websiteUri']) }, S.placesKey);
+      comps = ((c && c.places) || []).filter(x => x.websiteUri && host(x.websiteUri) !== selfHost && WD.isClinicSite({ host: host(x.websiteUri), url: x.websiteUri, title: '' }))
+        .map(x => ({ name: x.displayName && x.displayName.text || host(x.websiteUri), url: new URL(x.websiteUri).origin + '/', rating: x.rating, reviews: x.userRatingCount }));
+    }
+    return { manual, comps, name: p.displayName && p.displayName.text, mapsUrl: p.googleMapsUri };
+  }
+  const norm = t => String(t || '').replace(/[\s　・\-‐－]/g, '').toLowerCase();
+  async function runAio(n) {
+    const q = state.aioQs[n];
+    const r = await WD.api('gemini', { model: S.geminiModel || 'gemini-flash-latest', body: { contents: [{ parts: [{ text: q }] }], tools: [{ google_search: {} }] } }, S.geminiKey);
+    if (!r || r.error || !r.candidates) { state.aioAuto[n] = { error: r && r.error ? (r.error.message || String(r.error)) : '応答なし' }; return; }
+    const text = ((r.candidates[0].content || {}).parts || []).map(p => p.text || '').join('');
+    const core = norm(state.input.name).replace(/^医療法人(社団|財団)?[^会]*会/, '');
+    const ans = norm(text);
+    state.aio[n] = core && ans.includes(core) ? 'y' : 'n';
+    state.aioAuto[n] = { at: new Date().toISOString(), model: r.modelVersion || S.geminiModel, comps: state.comps.filter(c => c.name && ans.includes(norm(c.name))).map(c => c.name) };
+  }
 
   function defaultAioQs(input) {
     const kws = input.keywords.length ? input.keywords : ['クリニック'];
@@ -130,14 +246,43 @@
     const out = Object.assign({}, state.self.auto);
     WD.CHECKS.filter(c => c.manual).forEach(c => { try { out[c.id] = c.run(state.self.lite || {}, state.input, state.manual || {}); } catch { out[c.id] = { s: 'na', v: '-' }; } });
     S.portals.forEach((p, i) => { const v = state.citation[p.name]; out['cit_' + i] = v === 'y' ? { s: 'good', v: '掲載あり' } : v === 'n' ? { s: 'bad', v: '確認できず' } : { s: 'na', v: '未確認' }; });
-    state.aioQs.forEach((q, i) => { const v = state.aio[i]; out['aio_' + i] = v === 'y' ? { s: 'good', v: '出た' } : v === 'n' ? { s: 'bad', v: '出ない' } : { s: 'na', v: '未確認' }; });
+    state.aioQs.forEach((q, i) => { const v = state.aio[i]; const au = (state.aioAuto || {})[i];
+      out['aio_' + i] = v === 'y' ? { s: 'good', v: '出た' } : v === 'n' ? { s: 'bad', v: '出ない' } : { s: 'na', v: '未確認' };
+      if (au && au.at) out['aio_' + i].d = `Gemini（Google 検索あり）の回答で確認。AI の回答は毎回変わります` + (state.comps.length ? `。比較対象 ${state.comps.length} 院のうち ${au.comps.length} 院が登場` : '');
+      if (au && au.error) out['aio_' + i].d = 'AI での自動確認に失敗：' + au.error; });
+    (state.kw || []).forEach((k, i) => {
+      const on = [k.inTitle ? 'タイトルに記載あり' : 'タイトルに記載なし', k.kw === '歯医者' ? '' : (k.page ? '専用ページあり' : '専用ページなし'), `HP 内の記載 ${k.count} 回`].filter(Boolean).join('・');
+      out['kw_' + i] = !k.ok ? { s: 'na', v: '順位を取得できず', d: on } :
+        k.rank ? { s: k.rank <= 5 ? 'good' : k.rank <= 10 ? 'warn' : 'bad', v: `${k.rank} 位`, d: on + (k.local ? '・地図枠に表示あり' : '') } :
+        { s: 'bad', v: `${k.depth} 位以内に表示なし`, d: on + (k.local ? '・地図枠に表示あり' : '') };
+    });
+    out.kw_gap = gapResult();
     return out;
+  }
+  // 比較医院の多くが書いていて、自院にほとんど記載がない診療内容
+  function gapResult() {
+    const cs = state.comps.filter(c => c.lite && c.lite.terms && !c.lite.error);
+    const mine = (state.self.lite && state.self.lite.terms) || {};
+    if (!cs.length) return { s: 'na', v: '比較医院なし' };
+    const need = Math.max(1, Math.ceil(cs.length / 2));
+    const all = {};
+    cs.forEach(c => Object.keys(c.lite.terms).forEach(t => { if (c.lite.terms[t].n >= 3) all[t] = (all[t] || 0) + 1; }));
+    const gap = Object.keys(all).filter(t => all[t] >= need && (!mine[t] || mine[t].n <= 1)).sort((x, y) => all[y] - all[x]);
+    const weak = Object.keys(all).filter(t => all[t] >= need && mine[t] && mine[t].n > 1 && !mine[t].page && !mine[t].top && cs.filter(c => c.lite.terms[t] && c.lite.terms[t].page).length >= need);
+    return { s: gap.length >= 3 ? 'bad' : gap.length || weak.length ? 'warn' : 'good', v: gap.length ? gap.slice(0, 6).join('、') : weak.length ? '記載はあるが専用ページなし' : 'なし',
+      d: [gap.length ? `比較対象 ${cs.length} 院の半数以上が載せていて、自院 HP にほとんど記載がありません` : '', weak.length ? `専用ページがない診療：${weak.slice(0, 6).join('、')}（比較対象は専用ページあり）` : ''].filter(Boolean).join('。') };
   }
   function allChecks() {
     const list = WD.CHECKS.map(c => Object.assign({}, c, { products: prodsOf(c.id) }));
     S.portals.forEach((p, i) => list.push({ id: 'cit_' + i, cat: 'citation', label: p.name, products: prodsOf('cit_' + i),
       fix: '医療ポータルに医院情報を正しく載せると、検索や AI に参照される情報源が増えます。',
       talk: `${p.name} に掲載が確認できません。` }));
+    (state.kw || []).forEach((k, i) => list.push({ id: 'kw_' + i, cat: 'kw', label: `「${k.q}」での検索順位`, products: prodsOf('kw_' + i),
+      fix: `「${k.kw}」の専用ページを充実させ、ページタイトルと見出しに地域名と「${k.kw}」を入れると、この検索で見つけてもらいやすくなります。`,
+      talk: `「${k.q}」で検索すると {v}（{d}）。このキーワードが弱い状態です。` }));
+    list.push({ id: 'kw_gap', cat: 'kw', label: '競合にあって自院に少ない診療内容', products: prodsOf('kw_gap').length ? prodsOf('kw_gap') : ['hp', 'mdoc'],
+      fix: '比較対象の医院が載せている診療内容のページを用意すると、その診療で探す人にも見つけてもらえます。',
+      talk: '競合の多くが載せている「{v}」が自院 HP にほとんどありません。{d}' });
     state.aioQs.forEach((q, i) => list.push({ id: 'aio_' + i, cat: 'aio', label: `「${q}」`, products: prodsOf('aio_' + i),
       fix: 'AI は Web 上の情報をもとに回答します。HP の案内の充実・構造化データ・ポータルへの掲載が AI に紹介される近道です。',
       talk: `AI に「${q}」と聞いても名前が出ません。` }));
@@ -152,24 +297,22 @@
   function compAvg(fn) { const v = state.comps.map(fn).filter(x => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; }
 
   function ringData(res, checks) {
-    const byCat = cat => checks.filter(c => c.cat === cat).map(c => c.id);
     const psi = state.self.lite && state.self.lite.psi;
     const ok = x => x && !x.error;
     const out = {};
     WD.RINGS.forEach(r => {
-      if (r.id === 'psi_seo' || r.id === 'psi_perf') {
-        const k = r.id === 'psi_seo' ? 'seo' : 'perf';
-        const v = ok(psi) ? psi[k] : null;
-        out[r.id] = { text: v == null ? '—' : String(v), max: '/ 100', pct: v, cmp: compAvg(c => ok(c.lite && c.lite.psi) ? c.lite.psi[k] : null) };
+      let pct = null, cmp = null;
+      if (r.id === 'psi_perf') {
+        pct = ok(psi) ? psi.perf : null;
+        cmp = compAvg(c => ok(c.lite && c.lite.psi) ? c.lite.psi.perf : null);
       } else {
-        const ids = byCat(r.id);
+        const cats = r.cats || [r.id];
+        const ids = checks.filter(c => cats.includes(c.cat)).map(c => c.id);
         const sc = catScore(res, ids);
-        let text = sc ? String(sc.pct) : '—', max = '/ 100';
-        if (r.id === 'aio' || r.id === 'citation') { text = sc ? `${sc.good}/${sc.n}` : '—'; max = r.id === 'aio' ? '問で登場' : 'サイトに掲載'; }
-        if (r.id === 'meo' && state.manual.rating) { text = '★' + (+state.manual.rating).toFixed(1); max = state.manual.reviews ? `口コミ ${state.manual.reviews} 件` : ''; }
-        const auto = ['content', 'cta', 'measure'].includes(r.id);
-        out[r.id] = { text, max, pct: sc ? sc.pct : null, cmp: auto ? compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) : null };
+        pct = sc ? sc.pct : null;
+        if (['seo', 'cta', 'measure'].includes(r.id)) cmp = compAvg(c => { const x = catScore(c.auto, ids); return x ? x.pct : null; });
       }
+      out[r.id] = { text: pct == null ? '－' : String(pct), max: '/ 100', pct, cmp };
     });
     return out;
   }
@@ -274,7 +417,7 @@
     const q = s => encodeURIComponent(s);
     $('#tab-manual').innerHTML = `
       <p class="lead">ここは費用をかけないために、担当者が実際のページを見て入れる所です。「開く」ボタンで該当ページが開きます。入れた内容はすぐ保存されます。</p>
-      <section class="card wide"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
+      <section class="card wide"><header><h3>Google マップ（MEO）</h3><span class="cnt">${state.meoAuto ? `自動で取得済み（${esc(state.meoAuto.name || '')}）。違う医院なら手で直してください` : '手入力（設定に Google Places の API キーを入れると自動で取得します）'}</span><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
         <div class="mgrid">
           <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}" placeholder="4.6"></label>
           <label>口コミの件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}" placeholder="14"></label>
@@ -288,11 +431,11 @@
           <label>「待ち時間・会計」への不満の口コミ${sel('waitComplaint', m.waitComplaint, YN('あり', 'なし'))}</label>
           <label>「電話がつながらない」不満の口コミ${sel('phoneComplaint', m.phoneComplaint, YN('あり', 'なし'))}</label>
         </div></section>
-      <section class="card"><header><h3>医療ポータルへの掲載（サイテーション）</h3></header>
+      <section class="card"><header><h3>医療ポータルへの掲載（サイテーション）</h3><span class="cnt">${(state.citAuto || []).length ? '検索で自動確認済み。「なし」は念のため「検索を開く」で確認してください' : '手入力'}</span></header>
         ${S.portals.map(p => `<div class="mrow"><span class="mn">${esc(p.name)}</span>
           <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(`site:${p.domain} "${i.name || i.url}"`)}">検索を開く ↗</a>
           ${seg(`data-cit="${esc(p.name)}"`, state.citation[p.name], [['', '未確認'], ['y', '掲載あり', 'g'], ['n', 'なし', 'b']])}</div>`).join('')}</section>
-      <section class="card"><header><h3>AI の回答に出るか（AIO）</h3></header>
+      <section class="card"><header><h3>AI の回答に出るか（AIO）</h3><span class="cnt">${Object.values(state.aioAuto || {}).some(a => a.at) ? 'Gemini で自動確認済み' : '手入力（設定に Gemini の API キーを入れると自動で確認します）'}</span></header>
         <p class="hint">質問を AI で開き、回答に「${esc(i.name || '医院名')}」が出たかを選びます。質問文は書き換えられます。</p>
         ${state.aioQs.map((qq, n) => `<div class="aioq"><input data-aioq="${n}" value="${esc(qq)}">
           <div class="mrow"><a class="btn" target="_blank" rel="noopener" href="https://chatgpt.com/?q=${q(qq)}">ChatGPT ↗</a>
@@ -377,7 +520,14 @@
     const o = state.opts, i = state.input, res = results(), checks = allChecks();
     const rd = ringData(res, checks);
     const cmpLine = id => {
-      if (!o.compare || !state.comps.length || /^(cit|aio)_/.test(id) || (WD.CHECKS.find(c => c.id === id) || {}).manual) return '';
+      if (!o.compare || !state.comps.length) return '';
+      if (id === 'meo_rating' || id === 'meo_count') {
+        const ms = state.comps.map(c => c.meo).filter(m => m && m.rating != null);
+        if (!ms.length) return '';
+        const avg = k => ms.reduce((a, m) => a + (+m[k] || 0), 0) / ms.length;
+        return `<p class="cmpl">比較対象 ${ms.length} 院の平均：${id === 'meo_rating' ? '★' + avg('rating').toFixed(1) : Math.round(avg('reviews')) + ' 件'}</p>`;
+      }
+      if (/^(cit|aio|kw)_/.test(id) || (WD.CHECKS.find(c => c.id === id) || {}).manual) return '';
       const rs = state.comps.map(c => c.auto[id]).filter(r => r && r.s in SCORE);
       return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院は対応済み</p>` : '';
     };
@@ -398,9 +548,9 @@
       return `<div class="tile ${lv}"><div class="tl">${esc(r.label)}</div><div class="tn">${esc(d.text)}<small>${esc(d.max)}</small></div>
         <div class="tj">${stHtml(lv)}</div>${o.compare && d.cmp != null ? `<div class="tc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
     }).join('') : '';
-    const axes = ['seo', 'content', 'cta', 'measure', 'meo'].map(id => {
-      const ids = checks.filter(c => c.cat === id).map(c => c.id); const sc = catScore(res, ids);
-      return { label: WD.CATEGORIES.find(c => c.id === id).short, self: sc ? sc.pct : null, cmp: compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) };
+    const axes = [['SEO', ['seo', 'content', 'kw']], ['導線', ['cta']], ['計測', ['measure']], ['MEO', ['meo']], ['AIO', ['aio']], ['ポータル', ['citation']]].map(([label, cats]) => {
+      const ids = checks.filter(c => cats.includes(c.cat)).map(c => c.id); const sc = catScore(res, ids);
+      return { label, self: sc ? sc.pct : null, cmp: ['MEO', 'AIO', 'ポータル'].includes(label) ? null : compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) };
     }).filter(a => a.self != null);
     const fixes = checks.filter(ch => vis(ch.id) && res[ch.id].s === 'bad' && ch.fix);
     const d = new Date(state.createdAt);
@@ -423,8 +573,8 @@
   }
   function load(st) {
     state = st; if (!state.opts) state.opts = freshOpts();
-    if (!state.vis) state.vis = {}; if (!state.ringVis) state.ringVis = {};
-    initVis(); fillInput(state.input); showForm(false); renderFocusChips(); renderAll(); showTab('pick');
+    if (!state.vis) state.vis = {}; if (!state.ringVis) state.ringVis = {}; if (!state.kw) state.kw = []; if (!state.aioAuto) state.aioAuto = {};
+    initVis(); fillInput(formView(state.input)); showForm(false); renderFocusChips(); renderAll(); showTab('pick');
     $('#doneNote').textContent = new Date(state.createdAt).toLocaleString('ja-JP') + ' の診断';
     $('#workspace').hidden = false; logEl.hidden = true;
   }
@@ -458,6 +608,13 @@
     $('#setBody').innerHTML = `
       <label>PageSpeed Insights の API キー（無料）<input id="sPsi" value="${esc(S.psiKey)}" placeholder="AIza…"></label>
       <p class="hint">キーなしだと共用の無料枠がすぐ上限になります。<a href="https://developers.google.com/speed/docs/insights/v5/get-started" target="_blank" rel="noopener">取得方法 ↗</a>（Google アカウントで無料・1 日 25,000 回まで）。キーはこのブラウザにだけ保存されます。</p>
+      <div class="grid2">
+        <label>Google Places の API キー（MEO と近くの競合を自動取得）<input id="sPlaces" value="${esc(S.placesKey)}" placeholder="AIza…"></label>
+        <label>Gemini の API キー（AI の回答を自動確認）<input id="sGemini" value="${esc(S.geminiKey)}" placeholder="AIza…"></label>
+        <label>Gemini のモデル名<input id="sGModel" value="${esc(S.geminiModel)}"></label>
+        <label>比較医院を空欄にしたとき自動で選ぶ数（0〜5）<input id="sAutoComps" type="number" min="0" max="5" value="${esc(S.autoComps)}"></label>
+      </div>
+      <p class="hint">キーは空欄でも使えます（その場合 MEO と AI は手入力）。Gemini は <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio ↗</a> で無料のキーを作れます。Google Places は Google Cloud で請求先の登録が必要で、毎月の無料枠を超えると料金がかかります（1 回の診断で 2 回呼び出します）。キーはこのブラウザにだけ保存されます。</p>
       <div class="grid2"><label>レポートの左上の表記<input id="sBrand" value="${esc(S.brand)}"></label><label>レポートの題名<input id="sTitle" value="${esc(S.reportTitle)}"></label></div>
       <h4>商材</h4>
       <table class="mtable prods"><tr><th>商材名</th><th>提案の一言（営業メモ用）</th><th>調べるページ数</th><th></th></tr>
@@ -475,10 +632,10 @@
   $('#setBody').addEventListener('click', e => {
     if (e.target.id === 'pAdd') { readSettingsForm(); S.products.push({ id: 'p' + Date.now().toString(36), name: '新しい商材', pitch: '', crawl: 8 }); renderSettings(); }
     if (e.target.dataset.pdel) { readSettingsForm(); S.products.splice(+e.target.dataset.pdel, 1); renderSettings(); }
-    if (e.target.id === 'sReset' && ask('設定を初期状態に戻しますか？（API キーは残します）')) { S = Object.assign(defaults(), { psiKey: S.psiKey }); renderSettings(); }
+    if (e.target.id === 'sReset' && ask('設定を初期状態に戻しますか？（API キーは残します）')) { S = Object.assign(defaults(), { psiKey: S.psiKey, placesKey: S.placesKey, geminiKey: S.geminiKey }); renderSettings(); }
   });
   function readSettingsForm() {
-    S.psiKey = $('#sPsi').value.trim(); S.brand = $('#sBrand').value; S.reportTitle = $('#sTitle').value;
+    S.psiKey = $('#sPsi').value.trim(); S.placesKey = $('#sPlaces').value.trim(); S.geminiKey = $('#sGemini').value.trim(); S.geminiModel = $('#sGModel').value.trim() || 'gemini-flash-latest'; S.autoComps = +$('#sAutoComps').value; S.brand = $('#sBrand').value; S.reportTitle = $('#sTitle').value;
     document.querySelectorAll('[data-p]').forEach(el => { const p = S.products[+el.dataset.p]; if (p) p[el.dataset.f] = el.dataset.f === 'crawl' ? +el.value : el.value; });
     const map = {};
     document.querySelectorAll('[data-map]').forEach(el => { (map[el.dataset.map] = map[el.dataset.map] || []); if (el.checked) map[el.dataset.map].push(el.value); });

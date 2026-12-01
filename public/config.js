@@ -77,8 +77,9 @@ WD.CMS_RULES = [
 WD.BUILDER_DOMAINS = ['wixsite.com', 'jimdofree.com', 'jimdosite.com', 'jimdo.com', 'goope.jp', 'peraichi.com', 'ameblo.jp', 'crayonsite.net', 'crayonsite.com', 'studio.site', 'webnode.jp', 'wordpress.com', 'fc2.com', 'jp.net', 'weebly.com', 'square.site', 'gooside.com'];
 
 WD.CATEGORIES = [
-  { id: 'seo', label: 'SEO・表示速度', short: 'SEO' },
-  { id: 'content', label: 'HPの案内の充実度', short: '案内' },
+  { id: 'kw', label: 'SEO（キーワードの検索順位）', short: '順位' },
+  { id: 'seo', label: 'SEO（検索エンジン向けの設定・表示速度）', short: '設定' },
+  { id: 'content', label: 'SEO（HP の内容）', short: '内容' },
   { id: 'cta', label: '予約・問い合わせ導線', short: '導線' },
   { id: 'measure', label: '計測（アクセス解析）', short: '計測' },
   { id: 'invest', label: '制作・外部サービス', short: '制作' },
@@ -87,16 +88,23 @@ WD.CATEGORIES = [
   { id: 'aio', label: 'AIO（AI の回答に出るか）', short: 'AIO' }
 ];
 
-// スコアリング（丸いメーター）
+// 上部のスコア
 WD.RINGS = [
-  { id: 'psi_seo', label: 'SEO', sub: 'PageSpeed SEO', def: true },
-  { id: 'psi_perf', label: '表示速度', sub: 'スマホ', def: false },
+  { id: 'seo', label: 'SEO', sub: '', def: true, cats: ['seo', 'content', 'kw'] },
   { id: 'meo', label: 'MEO', sub: 'Google マップ', def: true },
   { id: 'aio', label: 'AIO', sub: 'AI の回答', def: true },
   { id: 'citation', label: 'サイテーション', sub: 'ポータル掲載', def: false },
-  { id: 'content', label: 'HPの案内の充実度', sub: '', def: true },
+  { id: 'psi_perf', label: '表示速度', sub: 'スマホ', def: false },
   { id: 'cta', label: '予約・問い合わせ導線', sub: '', def: false },
   { id: 'measure', label: '計測', sub: 'アクセス解析', def: false }
 ];
+
+// 診療内容の語（キーワードの自動判定と、競合との比較に使います）
+WD.TERMS = {
+  dental: ['インプラント', '矯正歯科', 'マウスピース矯正', 'インビザライン', 'ホワイトニング', '審美歯科', '審美治療', 'セラミック', '小児歯科', '予防歯科', '歯周病', '入れ歯', '親知らず', '口腔外科', '根管治療', '虫歯治療', '訪問歯科', 'クリーニング', '顎関節症', '無痛治療', '歯科検診', 'マタニティ歯科', '口臭', 'ブリッジ', '歯ぎしり', 'ダイレクトボンディング'],
+  medical: ['内科', '小児科', '皮膚科', '美容皮膚科', '整形外科', '眼科', '耳鼻咽喉科', '婦人科', '産婦人科', '泌尿器科', '心療内科', '精神科', '脳神経外科', '循環器内科', '消化器内科', '呼吸器内科', '糖尿病', '内視鏡', '胃カメラ', '大腸カメラ', '健康診断', '予防接種', '発熱外来', '在宅医療', '訪問診療', 'リハビリ', 'アレルギー', '花粉症', '白内障', '禁煙外来', 'AGA', '医療脱毛', 'オンライン診療', '人間ドック', '漢方', '睡眠時無呼吸', '巻き爪', 'ピル', '不妊治療', '更年期']
+};
+// 競合の候補から外すサイト（ポータル・まとめ記事・SNS など）
+WD.NOT_CLINIC = ['epark', 'medicaldoc', 'medee', 'caloo', 'byoinnavi', 'doctorsfile', 'qlife', 'shika-town', 'haisha-yoyaku', '4618', 'ha-channel', 'google.', 'yahoo.', 'wikipedia', 'facebook', 'instagram', 'youtube', 'twitter', 'x.com', 'tiktok', 'line.me', 'hotpepper', 'navitime', 'ekiten', 'itp.ne.jp', 'mapion', 'jobmedley', 'indeed', 'guppy', '.lg.jp', '.go.jp', 'rakuten', 'amazon', 'note.com', 'ameblo', 'prtimes', 'minkou', 'hospita', 'scuel', 'fdoc', 'clinicfor', 'mamari', 'kireilign', 'implant-net', 'kyousei-shika', 'docodoco', 'dental-book', 'haisha-guide', 'denternet', 'shikaosusume', 'byoin', 'kakaku', 'ishachoku', 'medicalnote', 'ubie', 'medley', 'jda.or.jp', 'dental.or.jp', 'med.or.jp'];
 
 WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてください。';

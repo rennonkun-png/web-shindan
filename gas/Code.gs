@@ -70,3 +70,31 @@ function psi(target) {
     return { lighthouseResult: { categories: cats, audits: audits } };
   } catch (e) { return { error: { message: String(e && e.message || e) } }; }
 }
+
+// Google Places（MEO）と Gemini（AI の回答確認）。キーは画面の設定か、スクリプト プロパティ PLACES_API_KEY / GEMINI_API_KEY
+function getConfig() {
+  var p = PropertiesService.getScriptProperties();
+  return { psi: !!p.getProperty('PSI_API_KEY'), places: !!p.getProperty('PLACES_API_KEY'), gemini: !!p.getProperty('GEMINI_API_KEY') };
+}
+
+function apiCall(kind, payload, key) {
+  var p = PropertiesService.getScriptProperties();
+  try {
+    if (kind === 'places') {
+      var k = key || p.getProperty('PLACES_API_KEY');
+      if (!k) return { error: { message: 'Google Places の API キーが未設定です' } };
+      var r = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': String(payload.mask || '') }, payload: JSON.stringify(payload.body) });
+      return JSON.parse(r.getContentText());
+    }
+    if (kind === 'gemini') {
+      var gk = key || p.getProperty('GEMINI_API_KEY');
+      if (!gk) return { error: { message: 'Gemini の API キーが未設定です' } };
+      var model = String(payload.model || 'gemini-flash-latest').replace(/[^\w.\-]/g, '');
+      var gr = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { 'x-goog-api-key': gk }, payload: JSON.stringify(payload.body) });
+      return JSON.parse(gr.getContentText());
+    }
+    return { error: { message: 'unknown kind' } };
+  } catch (e) { return { error: { message: String(e && e.message || e) } }; }
+}

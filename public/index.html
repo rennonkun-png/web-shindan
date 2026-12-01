@@ -132,9 +132,9 @@ main{max-width:1520px;margin:0 auto;padding:24px 32px 80px}
 .tiles{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--line);border-right:0;align-self:center}
 .tile{border-right:1px solid var(--line);padding:16px 18px;text-align:center}
 .tile .tl{font-size:15px;font-weight:700;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
-.tile .tn{font-size:40px;font-weight:700;color:var(--ink);line-height:1.2;font-feature-settings:"tnum"}
+.tile .tn{font-size:44px;font-weight:700;color:var(--ink);line-height:1.2;font-feature-settings:"tnum"}
 .tile.bad .tn{color:var(--main)}
-.tile .tn small{display:block;font-size:13px;font-weight:400;color:var(--sub);margin-top:2px;min-height:20px}
+.tile .tn small{display:inline;font-size:18px;font-weight:400;color:var(--sub);margin-left:6px}
 .tile .tj{margin-top:6px}
 .tile .tc{font-size:13px;color:var(--sub);margin-top:4px}
 .radarwrap{width:360px;flex:none;text-align:center}
@@ -208,12 +208,12 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
     <section class="card" id="summary" hidden><div id="sumText"></div><span id="doneNote"></span><button type="button" class="ghost" id="editBtn">条件を変える</button></section>
     <section class="card" id="form">
       <label>HP の URL<input id="url" placeholder="https://example-clinic.jp/"></label>
-      <label>医院名（Google マップの表記に合わせる）<input id="name"></label>
-      <label>エリア（例：札幌市東区）<input id="area"></label>
-      <label>診療科・キーワード（「、」区切りで 3 つまで）<input id="kw" placeholder="歯医者、ホワイトニング、予防歯科"></label>
-      <label class="full">比較する医院の HP（任意。1 行に 1 院「医院名 URL」、最大 10 院）<textarea id="comps" rows="3"></textarea></label>
+      <label>医院名（Google マップの表記。空欄なら HP から判定）<input id="name"></label>
+      <label>エリア（空欄なら HP の住所から判定）<input id="area" placeholder="例：札幌市東区"></label>
+      <label>診療科・キーワード（「、」区切りで 3 つまで。空欄なら HP から判定）<input id="kw" placeholder="例：歯医者、ホワイトニング、予防歯科"></label>
+      <label class="full">比較する医院の HP（空欄なら検索結果から近くの競合を自動で選びます。指定するときは 1 行に 1 院「医院名 URL」）<textarea id="comps" rows="3"></textarea></label>
       <div class="full"><div class="field-t">刺したい商材（選ぶと、その商材につながる所を多めのページまで調べます）</div><div class="focusbox"></div></div>
-      <label class="inline full"><input type="checkbox" id="usePsi" checked> PageSpeed Insights で SEO・表示速度も測る（無料。1 院 30〜60 秒）</label>
+      <label class="inline full"><input type="checkbox" id="usePsi" checked> PageSpeed Insights で表示速度も測る（無料。1 院 30〜60 秒）</label>
       <div class="full"><button type="button" id="run">診断する</button></div>
     </section>
   </div>

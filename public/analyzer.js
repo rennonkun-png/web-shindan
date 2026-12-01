@@ -123,6 +123,85 @@
     return null;
   }
 
+  // 診療内容の語がどれだけ書かれているか
+  function countTerms(okPages) {
+    const out = {};
+    const all = WD.TERMS.dental.concat(WD.TERMS.medical);
+    const heads = okPages.map(p => p.title + ' ' + [...p.doc.querySelectorAll('h1')].map(h => h.textContent).join(' '));
+    const text = okPages.map(p => p.text).join(' ');
+    all.forEach(t => {
+      const n = text.split(t).length - 1;
+      if (!n) return;
+      out[t] = { n, top: heads[0].includes(t), page: heads.slice(1).some(h => h.includes(t)) };
+    });
+    return out;
+  }
+  const isDental = site => /歯科|歯医者|デンタル/.test((site.top && site.top.title || '') + (site.allText || '').slice(0, 3000));
+
+  // エリア（市区町村）を HP の住所から推定
+  WD.detectArea = function (site) {
+    const t = site.allText || '', cnt = {};
+    const add = (k, w) => { cnt[k] = (cnt[k] || 0) + w; };
+    let m;
+    const re = /(〒?\s*\d{3}[-‐－]\d{4})?\s*(北海道|東京都|京都府|大阪府|[一-龥]{2,3}県)?\s*([一-龥ぁ-んァ-ヶー]{1,6}?[市])([一-龥]{1,4}区)?/g;
+    while ((m = re.exec(t))) { if (/[のにをはがでとや]/.test(m[3])) continue; add(m[3] + (m[4] || ''), m[1] ? 5 : m[2] ? 3 : 1); }
+    const re2 = /東京都([一-龥]{1,4}区)/g;
+    while ((m = re2.exec(t))) add(m[1], 5);
+    const best = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x])[0];
+    return best || '';
+  };
+  // 診療科・キーワードを HP の記載から推定（基本の 1 語＋多く書かれている診療 2 つ）
+  WD.detectKeywords = function (site) {
+    const dental = isDental(site);
+    const terms = site.terms || {};
+    const pool = dental ? WD.TERMS.dental : WD.TERMS.medical;
+    const ranked = pool.filter(t => terms[t]).sort((x, y) => (terms[y].page ? 1000 : 0) + terms[y].n - ((terms[x].page ? 1000 : 0) + terms[x].n));
+    if (dental) return ['歯医者'].concat(ranked.slice(0, 2));
+    return ranked.slice(0, 3).length ? ranked.slice(0, 3) : ['クリニック'];
+  };
+  WD.detectName = function (site) {
+    const og = site.top && site.top.doc.querySelector('meta[property="og:site_name"]');
+    const cands = [og && og.content].concat((site.top && site.top.title || '').split(/[|｜\-–―【】\[\]／\/「」:：]/)).map(s => (s || '').trim()).filter(Boolean);
+    const isName = p => /(歯科|クリニック|医院|病院|診療所|デンタル)/.test(p) && p.length <= 24;
+    return cands.find(p => isName(p) && !/[市区町村]の|[のでは、。]/.test(p)) || cands.find(isName) || '';
+  };
+
+  // 検索結果（Yahoo! JAPAN の検索結果ページを読みます。順位は Google とほぼ同じ並び）
+  WD.webSearch = async function (q, pages) {
+    const out = { q, organic: [], local: [], ok: false };
+    for (let pg = 0; pg < (pages || 1); pg++) {
+      const r = await WD.fetchPage('https://search.yahoo.co.jp/search?p=' + encodeURIComponent(q) + (pg ? '&b=' + (pg * 10 + 1) : ''));
+      if (!r.ok || !r.html) { out.error = r.error || ('HTTP ' + r.status); break; }
+      const doc = new DOMParser().parseFromString(r.html, 'text/html');
+      const og = [...doc.querySelectorAll('a.sw-Card__titleInner[href^="http"]')].filter(x => /_cl_vmodule:sr/.test(x.getAttribute('data-cl-params') || ''));
+      if (!og.length && pg === 0) { out.error = '検索結果を読み取れませんでした'; break; }
+      out.ok = true;
+      og.forEach(x => { try { const u = new URL(x.href); if (!out.organic.some(o => o.url === u.href)) out.organic.push({ url: u.href, host: u.hostname, title: (x.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80) }); } catch {} });
+      if (pg === 0) doc.querySelectorAll('a[data-cl-params*="_cl_link:ofcl"][href^="http"]').forEach(x => { try { const u = new URL(x.href); if (!out.local.some(o => o.host === u.hostname)) out.local.push({ url: u.origin + '/', host: u.hostname }); } catch {} });
+      if (og.length < 8) break;
+    }
+    return out;
+  };
+  WD.isClinicSite = function (o) {
+    const h = o.host.toLowerCase();
+    if (WD.NOT_CLINIC.some(x => h.includes(x))) return false;
+    if (/おすすめ|オススメ|ランキング|\d+\s*選|比較|まとめ|口コミ|評判|一覧/.test(o.title || '')) return false;
+    if (/recommend|ranking|osusume|matome/i.test(o.url || '')) return false;
+    return true;
+  };
+
+  // 外部 API（Google Places・Gemini）。キーは設定画面か、サーバー側の設定を使います
+  WD.api = async function (kind, payload, key) {
+    try {
+      if (isGAS()) return await gasCall('apiCall', kind, payload, key || '');
+      const r = await fetch('api/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload, key: key || '' }) });
+      return await r.json();
+    } catch (e) { return { error: { message: String(e && e.message || e) } }; }
+  };
+  WD.serverConfig = async function () {
+    try { return isGAS() ? await gasCall('getConfig') : await (await fetch('api/config')).json(); } catch { return {}; }
+  };
+
   // ── 1 サイト分を調べる ──────────────────────────────
   WD.analyzeSite = async function (url, opt) {
     const log = opt.log || (() => {});
@@ -189,6 +268,7 @@
       url, finalUrl: top.finalUrl, origin, host: finalUrl.hostname, fetchedAt: now.toISOString(),
       top, pages, okPages, keyMap, internalCount: internal.length, allText, allLinks, htmlBlob, extBlob,
       services: detectServices(extBlob + ' ' + htmlBlob.slice(0, 400000)),
+      terms: countTerms(okPages),
       phones: extractPhones(allText, allLinks),
       latestText, latestSitemap: sitemap && sitemap.lastmod, sitemap, robotsOk: robots.ok && !/<html/i.test(robots.html || ''), psi
     };
@@ -435,7 +515,7 @@
   // 保存用（DOM を持たない軽い形）
   WD.lite = function (site) {
     if (!site) return null;
-    return { url: site.url, finalUrl: site.finalUrl, host: site.host, error: site.error || '', phones: site.phones || [], psi: site.psi || null,
+    return { url: site.url, finalUrl: site.finalUrl, host: site.host, error: site.error || '', phones: site.phones || [], psi: site.psi || null, terms: site.terms || {}, title: site.top ? site.top.title : '',
       pageCount: site.okPages ? site.okPages.length : 0, internalCount: site.internalCount || 0, fetchedAt: site.fetchedAt };
   };
   function safe(fn) { try { return fn(); } catch (e) { console.error(e); return R('na', '判定できず', String(e.message || e)); } }
