@@ -13,7 +13,7 @@
   // ── 設定 ─────────────────────────────────────────
   function defaults() {
     return { psiKey: '', brand: 'GENOVA', reportTitle: 'WEB 診断レポート', products: WD.DEFAULT_PRODUCTS, portals: WD.DEFAULT_PORTALS,
-      aioTemplate: WD.AIO_TEMPLATE, productMap: {}, preset: 'all' };
+      aioTemplate: WD.AIO_TEMPLATE, productMap: {} };
   }
   let S = Object.assign(defaults(), LS.get('wd_settings', {}));
   const saveSettings = () => LS.set('wd_settings', S);
@@ -22,20 +22,27 @@
 
   // ── 状態 ─────────────────────────────────────────
   let state = null;   // 診断結果（保存対象）
-  const freshOpts = () => ({ rings: true, radar: true, compare: true, detail: true, fix: true, fixList: true, focusFirst: true, productNames: false, hideOff: false });
+  let pickFilter = 'all', curTab = 'pick';
+  const freshOpts = () => ({ rings: true, radar: true, compare: true, detail: true, fix: true, fixList: false, focusFirst: true, productNames: false });
 
-  // ── 入力フォーム ─────────────────────────────────
+  // ── 刺したい商材 ─────────────────────────────────
   function renderFocusChips() {
     const cur = new Set(state ? state.focus : LS.get('wd_focus', []));
-    $('#focus').innerHTML = S.products.map(p => `<label class="chip"><input type="checkbox" value="${esc(p.id)}" ${cur.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}</span></label>`).join('');
+    document.querySelectorAll('.focusbox').forEach(box => {
+      box.innerHTML = S.products.map(p => `<label class="chip"><input type="checkbox" value="${esc(p.id)}" ${cur.has(p.id) ? 'checked' : ''}><span>${esc(p.name)}</span></label>`).join('');
+    });
   }
-  function readFocus() { return [...document.querySelectorAll('#focus input:checked')].map(i => i.value); }
-
-  $('#focus').addEventListener('change', () => {
-    LS.set('wd_focus', readFocus());
-    if (state) { state.focus = readFocus(); renderAll(); persist(); }
+  const readFocus = () => state ? state.focus : LS.get('wd_focus', []);
+  document.addEventListener('change', e => {
+    const box = e.target.closest('.focusbox'); if (!box) return;
+    const f = [...box.querySelectorAll('input:checked')].map(i => i.value);
+    LS.set('wd_focus', f);
+    if (state) { state.focus = f; persist(); }
+    renderFocusChips();
+    if (state) renderAll();
   });
 
+  // ── 入力フォーム ─────────────────────────────────
   function readInput() {
     const kws = $('#kw').value.split(/[、,，\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 3);
     const comps = $('#comps').value.split(/\n/).map(l => l.trim()).filter(Boolean).slice(0, 10).map(l => {
@@ -53,6 +60,11 @@
     $('#kw').value = (i.keywords || []).join('、'); $('#comps').value = (i.comps || []).map(c => `${c.name} ${c.url}`).join('\n');
     $('#usePsi').checked = i.psi !== false;
   }
+  function showForm(open) {
+    $('#form').hidden = !open; $('#summary').hidden = open || !state;
+    if (state) $('#sumText').innerHTML = `<b>${esc(state.input.name || state.input.url)}</b><span>${esc(state.input.url)}</span><span>${esc([state.input.area, state.input.keywords.join('、')].filter(Boolean).join('／'))}</span>`;
+  }
+  $('#editBtn').addEventListener('click', () => showForm(true));
 
   const logEl = $('#log');
   const log = msg => { logEl.hidden = false; logEl.textContent = msg; };
@@ -61,15 +73,16 @@
     const input = readInput();
     if (!input.url) { alert('HP の URL を入れてください'); return; }
     try { new URL(input.url); } catch { alert('URL の形が正しくありません'); return; }
-    const focus = readFocus();
+    const focus = LS.get('wd_focus', []);
     const maxPages = Math.max(8, ...S.products.filter(p => focus.includes(p.id)).map(p => +p.crawl || 8));
     $('#run').disabled = true;
     const t0 = Date.now();
+    let timer;
     try {
       const status = {};
-      const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過・PageSpeed は 1 院 30〜60 秒かかります）`);
+      const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過。PageSpeed は 1 院 30〜60 秒かかります）`);
       const mk = label => m => { status[label] = m; show(); };
-      const timer = setInterval(show, 1000);
+      timer = setInterval(show, 1000);
       const selfP = WD.analyzeSite(input.url, { label: '自院', maxPages, keywords: input.keywords, psi: input.psi, psiKey: S.psiKey, log: mk('自院') });
       const compRes = [];
       let ci = 0;
@@ -83,25 +96,25 @@
       }));
       const self = await selfP; mk('自院')('自院：完了');
       await compP;
-      clearInterval(timer);
       const prev = state && state.input.url === input.url ? state : null;
       state = {
         id: Date.now().toString(36), createdAt: new Date().toISOString(), input, focus,
-        self: { lite: WD.lite(self), auto: WD.evaluate(self, input, null), pagesChecked: self.okPages ? self.okPages.map(p => p.title || p.url).slice(0, 30) : [] },
+        self: { lite: WD.lite(self), auto: WD.evaluate(self, input, null) },
         comps: compRes.filter(Boolean),
         manual: prev ? prev.manual : {}, citation: prev ? prev.citation : {}, aio: prev ? prev.aio : {},
-        aioQs: prev ? prev.aioQs : null, vis: {}, ringVis: {}, opts: prev ? prev.opts : freshOpts()
+        aioQs: prev ? prev.aioQs : null, vis: prev ? prev.vis : {}, ringVis: prev ? prev.ringVis : {}, opts: prev ? prev.opts : freshOpts()
       };
       if (!state.aioQs) state.aioQs = defaultAioQs(input);
-      applyPreset(S.preset || 'all');
-      log(self.error ? `自院の HP を取得できませんでした：${self.error}` : `診断が終わりました（${Math.round((Date.now() - t0) / 1000)} 秒・自院 ${state.self.lite.pageCount} ページを確認）。Google マップ・ポータル・AI の結果は左の「手入力」で入れてください。`);
-      renderAll(); persist();
+      initVis();
+      logEl.hidden = true;
+      if (self.error) log(`自院の HP を取得できませんでした：${self.error}`);
+      $('#doneNote').textContent = `${Math.round((Date.now() - t0) / 1000)} 秒で完了・自院 ${state.self.lite.pageCount} ページを確認`;
+      showForm(false); renderFocusChips(); renderAll(); persist(); showTab('pick');
       $('#workspace').hidden = false;
-      $('#workspace').scrollIntoView({ behavior: 'smooth' });
+      window.scrollTo({ top: 0 });
     } catch (e) { console.error(e); log('エラー：' + (e.message || e)); }
-    finally { $('#run').disabled = false; }
+    finally { clearInterval(timer); $('#run').disabled = false; }
   });
-  $('#print').addEventListener('click', () => window.print());
 
   function defaultAioQs(input) {
     const kws = input.keywords.length ? input.keywords : ['クリニック'];
@@ -126,7 +139,7 @@
       talk: `AI に「${q}」と聞いても名前が出ません。` }));
     return list;
   }
-  const isFocus = (ch) => ch.products.some(p => state.focus.includes(p));
+  const isFocus = ch => ch.products.some(p => state.focus.includes(p));
   function catScore(res, ids) {
     let sum = 0, n = 0;
     ids.forEach(id => { const r = res[id]; if (r && r.s in SCORE) { sum += SCORE[r.s]; n++; } });
@@ -143,136 +156,168 @@
       if (r.id === 'psi_seo' || r.id === 'psi_perf') {
         const k = r.id === 'psi_seo' ? 'seo' : 'perf';
         const v = ok(psi) ? psi[k] : null;
-        out[r.id] = { val: v, text: v == null ? '—' : String(v), max: '/ 100', pct: v, cmp: compAvg(c => ok(c.lite && c.lite.psi) ? c.lite.psi[k] : null) };
+        out[r.id] = { text: v == null ? '—' : String(v), max: '/ 100', pct: v, cmp: compAvg(c => ok(c.lite && c.lite.psi) ? c.lite.psi[k] : null) };
       } else {
         const ids = byCat(r.id);
         const sc = catScore(res, ids);
         let text = sc ? String(sc.pct) : '—', max = '/ 100';
-        if (r.id === 'aio' || r.id === 'citation') { text = sc ? `${sc.good}/${sc.n}` : '—'; max = r.id === 'aio' ? '問で登場' : 'サイト'; }
+        if (r.id === 'aio' || r.id === 'citation') { text = sc ? `${sc.good}/${sc.n}` : '—'; max = r.id === 'aio' ? '問で登場' : 'サイトに掲載'; }
         if (r.id === 'meo' && state.manual.rating) { text = '★' + (+state.manual.rating).toFixed(1); max = state.manual.reviews ? `口コミ ${state.manual.reviews} 件` : ''; }
         const auto = ['content', 'cta', 'measure'].includes(r.id);
-        out[r.id] = { val: sc ? sc.pct : null, text, max, pct: sc ? sc.pct : null, cmp: auto ? compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) : null };
+        out[r.id] = { text, max, pct: sc ? sc.pct : null, cmp: auto ? compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) : null };
       }
     });
     return out;
   }
   const level = p => p == null ? 'na' : p >= 80 ? 'good' : p >= 50 ? 'warn' : 'bad';
 
-  // ── 表示プリセット ───────────────────────────────
-  const PRESETS = [
-    ['all', 'すべて表示'], ['bad', '足りない所だけ'], ['good', '良い所だけ'], ['goodFocus', '良い所＋重点の不足'],
-    ['focus', '重点商材の項目'], ['focusBad', '重点商材の不足だけ']
-  ];
-  function applyPreset(p) {
-    const res = results(); const checks = allChecks();
-    checks.forEach(ch => {
-      const s = res[ch.id] ? res[ch.id].s : 'na', f = isFocus(ch);
-      const lack = s === 'bad' || s === 'warn';
-      state.vis[ch.id] = p === 'all' ? s !== 'na' || !ch.manual && !/^(cit|aio)_/.test(ch.id)
-        : p === 'bad' ? lack : p === 'good' ? s === 'good' : p === 'goodFocus' ? s === 'good' || (f && lack)
-        : p === 'focus' ? f && s !== 'na' : p === 'focusBad' ? f && lack : true;
+  // 載せる・載せないの初期値：結果が出ている項目はオン。あとは利用者が決める。
+  function initVis() {
+    const res = results();
+    allChecks().forEach(ch => { if (!(ch.id in state.vis)) state.vis[ch.id] = res[ch.id].s !== 'na'; });
+    const rd = ringData(res, allChecks());
+    WD.RINGS.forEach(r => { if (!(r.id in state.ringVis)) state.ringVis[r.id] = r.def && rd[r.id].pct != null; });
+  }
+  const vis = id => state.vis[id] === true;
+
+  // ── タブ ────────────────────────────────────────
+  function showTab(t) {
+    curTab = t;
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+    document.querySelectorAll('.tabpane').forEach(p => { p.hidden = p.id !== 'tab-' + t; });
+    if (t === 'report') renderReport();
+    if (t === 'memo') renderMemo();
+    if (t === 'pick') renderPick();
+  }
+  $('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+  $('#print').addEventListener('click', () => { showTab('report'); setTimeout(() => window.print(), 50); });
+  window.addEventListener('beforeprint', () => { if (state) renderReport(); });
+
+  function renderAll() { renderPick(); renderManual(); renderMemo(); renderReport(); }
+  function updateCounts() {
+    const checks = allChecks();
+    $('#pickCnt').textContent = `${checks.filter(c => vis(c.id)).length} / ${checks.length}`;
+    document.querySelectorAll('[data-cnt]').forEach(el => {
+      const rows = checks.filter(c => c.cat === el.dataset.cnt);
+      el.textContent = `${rows.filter(c => vis(c.id)).length} / ${rows.length} 項目を載せる`;
     });
+  }
+
+  // ── ① 項目を選ぶ ─────────────────────────────────
+  const FILTERS = [['all', 'すべて'], ['bad', '要改善'], ['warn', '一部対応'], ['good', '良好'], ['na', '未確認'], ['focus', '重点商材']];
+  const sw = (attr, on) => `<label class="sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
+  function renderPick() {
+    const res = results(), checks = allChecks(), o = state.opts;
+    const match = ch => pickFilter === 'all' || (pickFilter === 'focus' ? isFocus(ch) : (pickFilter === 'na' ? !(res[ch.id].s in SCORE) : res[ch.id].s === pickFilter));
+    const cnt = k => checks.filter(ch => k === 'all' || (k === 'focus' ? isFocus(ch) : (k === 'na' ? !(res[ch.id].s in SCORE) : res[ch.id].s === k))).length;
+    const OPT = [['radar', 'レーダーチャート'], ['compare', '比較医院との比較'], ['detail', '補足の説明'], ['fix', '改善のヒント'], ['fixList', '最後に改善のまとめ'], ['focusFirst', '重点商材の項目を上に並べる'], ['productNames', '関連サービス名（商材名）']];
     const rd = ringData(res, checks);
-    WD.RINGS.forEach(r => {
-      const l = level(rd[r.id].pct);
-      state.ringVis[r.id] = rd[r.id].pct == null ? false : p === 'bad' || p === 'focusBad' ? l !== 'good' : p === 'good' ? l === 'good' : r.def;
-    });
-    state.preset = p; S.preset = p; saveSettings();
+    const cats = WD.CATEGORIES.map(c => {
+      const rows = checks.filter(ch => ch.cat === c.id && match(ch));
+      if (!rows.length) return '';
+      return `<section class="card pcat"><header><h3>${esc(c.label)}</h3><span class="cnt" data-cnt="${c.id}"></span>
+          <span class="bulk"><button type="button" class="link" data-bulk="on" data-cat="${c.id}">すべてオン</button><button type="button" class="link" data-bulk="off" data-cat="${c.id}">すべてオフ</button></span></header>
+        ${rows.map(ch => { const r = res[ch.id]; return `<label class="prow ${vis(ch.id) ? '' : 'off'}">
+          ${sw(`data-vis="${esc(ch.id)}"`, vis(ch.id))}
+          <span class="pl">${esc(ch.label)}${isFocus(ch) ? '<em class="fmark">重点</em>' : ''}</span>
+          <span class="pill ${r.s}">${ST[r.s]}</span>
+          <span class="pv">${esc(r.v)}${r.d ? `<small>${esc(r.d)}</small>` : ''}</span></label>`; }).join('')}</section>`;
+    }).join('');
+    $('#tab-pick').innerHTML = `
+      <p class="lead">スイッチがオンの項目だけがレポートに載ります。オン・オフは自動では変わりません（手入力の項目は、最初に入力したときだけオンになります）。</p>
+      <div class="toolbar">
+        <span class="tl">絞り込んで見る</span>
+        ${FILTERS.map(([k, l]) => `<button type="button" class="fbtn ${k} ${pickFilter === k ? 'on' : ''}" data-filter="${k}">${l}<b>${cnt(k)}</b></button>`).join('')}
+        <span class="sp"></span>
+        <span class="grp"><span class="tl">いま見えている項目を</span>
+        <button type="button" class="ghost" data-bulk="on">すべてオン</button><button type="button" class="ghost" data-bulk="off">すべてオフ</button></span>
+      </div>
+      ${cats || '<p class="empty">この条件に当てはまる項目はありません。</p>'}
+      <section class="card parts"><header><h3>レポートに入れる部品</h3></header>
+        <div class="pgrid">
+          <div><h4>上部のスコアの丸</h4>${sw('data-opt="rings"', o.rings)}<span class="swl">スコアの丸を出す</span>
+            <div class="sub">${WD.RINGS.map(r => `<label class="line">${sw(`data-ring="${r.id}"`, state.ringVis[r.id])}<span>${esc(r.label)}</span><span class="pill ${level(rd[r.id].pct)}">${esc(rd[r.id].text)}</span></label>`).join('')}</div></div>
+          <div><h4>そのほか</h4>${OPT.map(([k, l]) => `<label class="line">${sw(`data-opt="${k}"`, o[k])}<span>${l}</span></label>`).join('')}</div>
+        </div></section>`;
+    updateCounts();
   }
-
-  // ── 描画 ────────────────────────────────────────
-  function renderAll() { renderControls(); renderManual(); renderMemo(); renderReport(); }
-
-  function renderControls() {
-    const o = state.opts;
-    const OPT = [['rings', 'スコアの丸'], ['radar', 'レーダーチャート'], ['compare', '比較医院との比較'], ['detail', '詳細'], ['fix', '項目ごとの改善のヒント'],
-      ['fixList', '最後に改善のまとめ'], ['focusFirst', '重点商材の項目を上に'], ['productNames', 'レポートに商材名を載せる'], ['hideOff', '非表示の項目を画面でも隠す']];
-    $('#controls').innerHTML = `
-      <h3>表示の切り替え</h3>
-      <div class="presets">${PRESETS.map(([k, l]) => `<button type="button" data-preset="${k}" class="${state.preset === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <p class="hint">レポートの各行の左のチェックで 1 項目ずつ出し入れできます（チェックを外した行は印刷されません）。</p>
-      <h4>スコアの丸</h4>
-      <div class="opts">${WD.RINGS.map(r => `<label><input type="checkbox" data-ring="${r.id}" ${state.ringVis[r.id] ? 'checked' : ''}> ${esc(r.label)}</label>`).join('')}</div>
-      <h4>レポートの中身</h4>
-      <div class="opts">${OPT.map(([k, l]) => `<label><input type="checkbox" data-opt="${k}" ${o[k] ? 'checked' : ''}> ${l}</label>`).join('')}</div>`;
-  }
-  $('#controls').addEventListener('click', e => {
-    const b = e.target.closest('[data-preset]'); if (!b) return;
-    applyPreset(b.dataset.preset); renderAll(); persist();
-  });
-  $('#controls').addEventListener('change', e => {
+  $('#tab-pick').addEventListener('change', e => {
     const t = e.target;
-    if (t.dataset.ring) state.ringVis[t.dataset.ring] = t.checked;
-    if (t.dataset.opt) state.opts[t.dataset.opt] = t.checked;
-    renderReport(); persist();
+    if (t.dataset.vis) { state.vis[t.dataset.vis] = t.checked; t.closest('.prow').classList.toggle('off', !t.checked); updateCounts(); }
+    else if (t.dataset.ring) state.ringVis[t.dataset.ring] = t.checked;
+    else if (t.dataset.opt) state.opts[t.dataset.opt] = t.checked;
+    else return;
+    persist();
+  });
+  $('#tab-pick').addEventListener('click', e => {
+    const f = e.target.closest('[data-filter]'), b = e.target.closest('[data-bulk]');
+    if (f) { pickFilter = f.dataset.filter; renderPick(); }
+    if (b) {
+      const scope = b.dataset.cat ? b.closest('.pcat') : $('#tab-pick');
+      scope.querySelectorAll('[data-vis]').forEach(i => { state.vis[i.dataset.vis] = b.dataset.bulk === 'on'; });
+      renderPick(); persist();
+    }
   });
 
+  // ── ② 手入力 ────────────────────────────────────
   function sel(name, val, opts) { return `<select data-m="${name}">${opts.map(([v, l]) => `<option value="${v}" ${String(val ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
   const YN = (y, n) => [['', '未入力'], ['y', y], ['n', n]];
+  const seg = (attr, val, opts) => `<span class="seg">${opts.map(([v, l, cls]) => `<label><input type="radio" name="${attr.replace(/\W/g, '_')}" ${attr} value="${v}" ${(val || '') === v ? 'checked' : ''}><span class="${cls || ''}">${l}</span></label>`).join('')}</span>`;
 
   function renderManual() {
     const m = state.manual, i = state.input;
     const mapQ = encodeURIComponent(`${i.name || ''} ${i.area || ''}`.trim() || i.url);
     const q = s => encodeURIComponent(s);
-    const openSet = [...document.querySelectorAll('#manual details')].map(d => d.open);
-    if (openSet.length) setTimeout(() => document.querySelectorAll('#manual details').forEach((d, k) => { d.open = openSet[k]; }));
-    $('#manual').innerHTML = `
-      <details open><summary>Google マップ（MEO）</summary>
-        <p class="hint"><a href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップで開く ↗</a> を見ながら入れてください。</p>
-        <div class="grid2">
-          <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}"></label>
-          <label>口コミ件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}"></label>
-          <label>最新の口コミ（何日前）<input type="number" min="0" data-m="latestDays" value="${esc(m.latestDays ?? '')}"></label>
+    $('#tab-manual').innerHTML = `
+      <p class="lead">ここは費用をかけないために、担当者が実際のページを見て入れる所です。「開く」ボタンで該当ページが開きます。入れた内容はすぐ保存されます。</p>
+      <section class="card"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
+        <div class="mgrid">
+          <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}" placeholder="4.6"></label>
+          <label>口コミの件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}" placeholder="14"></label>
+          <label>最新の口コミ（何日前）<input type="number" min="0" data-m="latestDays" value="${esc(m.latestDays ?? '')}" placeholder="158"></label>
           <label>写真${sel('photos', m.photos, [['', '未入力'], ['10+', '10 枚以上'], ['1-9', '1〜9 枚'], ['0', 'なし']])}</label>
-          <label>最初の 5 件の ★1〜2${sel('low', m.low, [['', '未入力'], ['0', '0 件'], ['1', '1 件'], ['2', '2 件'], ['3', '3 件以上']])}</label>
+          <label>最初の 5 件のうち ★1〜2${sel('low', m.low, [['', '未入力'], ['0', '0 件'], ['1', '1 件'], ['2', '2 件'], ['3', '3 件以上']])}</label>
           <label>口コミへの返信${sel('reply', m.reply, YN('している', 'していない'))}</label>
-          <label>マップに HP 登録${sel('hpLink', m.hpLink, YN('あり', 'なし'))}</label>
-          <label>マップの電話番号<input data-m="phone" placeholder="011-123-4567" value="${esc(m.phone ?? '')}"></label>
+          <label>マップに HP を登録${sel('hpLink', m.hpLink, YN('あり', 'なし'))}</label>
+          <label>マップの電話番号（HP と自動で照合）<input data-m="phone" placeholder="011-123-4567" value="${esc(m.phone ?? '')}"></label>
           <label>住所の表記が HP と一致${sel('nap', m.nap, YN('一致', '不一致'))}</label>
-          <label>待ち時間・会計の不満口コミ${sel('waitComplaint', m.waitComplaint, YN('あり', 'なし'))}</label>
-          <label>「電話がつながらない」口コミ${sel('phoneComplaint', m.phoneComplaint, YN('あり', 'なし'))}</label>
-        </div>
-      </details>
-      <details><summary>医療ポータルへの掲載（サイテーション）</summary>
-        <p class="hint">「確認」で Google 検索（site: 指定）が開きます。</p>
-        <table class="mtable">${S.portals.map(p => `<tr><td>${esc(p.name)}</td><td><a target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(`site:${p.domain} "${i.name || i.url}"`)}">確認 ↗</a></td>
-          <td><select data-cit="${esc(p.name)}">${[['', '未確認'], ['y', '掲載あり'], ['n', 'なし']].map(([v, l]) => `<option value="${v}" ${(state.citation[p.name] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}</table>
-      </details>
-      <details><summary>AI の回答に出るか（AIO）</summary>
-        <p class="hint">質問を開いて、回答に「${esc(i.name || '医院名')}」が出たかを選んでください。質問文は書き換えられます。</p>
-        ${state.aioQs.map((qq, n) => `<div class="aioq">
-          <input data-aioq="${n}" value="${esc(qq)}">
-          <div class="row"><a target="_blank" rel="noopener" href="https://chatgpt.com/?q=${q(qq)}">ChatGPT ↗</a>
-          <a target="_blank" rel="noopener" href="https://www.perplexity.ai/search?q=${q(qq)}">Perplexity ↗</a>
-          <a target="_blank" rel="noopener" href="https://www.google.com/search?udm=50&q=${q(qq)}">Google AI モード ↗</a>
-          <select data-aio="${n}">${[['', '未確認'], ['y', '出た'], ['n', '出ない']].map(([v, l]) => `<option value="${v}" ${(state.aio[n] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>`).join('')}
-        <button type="button" id="aioAdd" class="small">質問を追加</button>
-      </details>`;
+          <label>「待ち時間・会計」への不満の口コミ${sel('waitComplaint', m.waitComplaint, YN('あり', 'なし'))}</label>
+          <label>「電話がつながらない」不満の口コミ${sel('phoneComplaint', m.phoneComplaint, YN('あり', 'なし'))}</label>
+        </div></section>
+      <section class="card"><header><h3>医療ポータルへの掲載（サイテーション）</h3></header>
+        ${S.portals.map(p => `<div class="mrow"><span class="mn">${esc(p.name)}</span>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q(`site:${p.domain} "${i.name || i.url}"`)}">検索を開く ↗</a>
+          ${seg(`data-cit="${esc(p.name)}"`, state.citation[p.name], [['', '未確認'], ['y', '掲載あり', 'g'], ['n', 'なし', 'b']])}</div>`).join('')}</section>
+      <section class="card"><header><h3>AI の回答に出るか（AIO）</h3></header>
+        <p class="hint">質問を AI で開き、回答に「${esc(i.name || '医院名')}」が出たかを選びます。質問文は書き換えられます。</p>
+        ${state.aioQs.map((qq, n) => `<div class="aioq"><input data-aioq="${n}" value="${esc(qq)}">
+          <div class="mrow"><a class="btn" target="_blank" rel="noopener" href="https://chatgpt.com/?q=${q(qq)}">ChatGPT ↗</a>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.perplexity.ai/search?q=${q(qq)}">Perplexity ↗</a>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?udm=50&q=${q(qq)}">Google AI モード ↗</a>
+          ${seg(`data-aio="${n}"`, state.aio[n], [['', '未確認'], ['y', '出た', 'g'], ['n', '出ない', 'b']])}</div></div>`).join('')}
+        <button type="button" class="ghost" id="aioAdd">質問を追加</button></section>`;
   }
-  function onManual(e) {
-    const t = e.target; let changed = false;
-    if (t.dataset.m) { state.manual[t.dataset.m] = t.value; changed = true; }
-    if (t.dataset.cit) { state.citation[t.dataset.cit] = t.value; changed = true; }
-    if (t.dataset.aio) { state.aio[t.dataset.aio] = t.value; changed = true; }
-    if (t.dataset.aioq && e.type === 'change') { state.aioQs[+t.dataset.aioq] = t.value; renderManual(); changed = true; }
-    if (!changed) return;
-    // 手入力した項目は表示をオンにする（プリセットの条件に合うかで決める）
-    applyPresetKeepManual();
-    renderMemo(); renderReport(); renderControls(); persist();
+  function onManual(t, rerender) {
+    const before = results();
+    if (t.dataset.m) state.manual[t.dataset.m] = t.value;
+    else if (t.dataset.cit) state.citation[t.dataset.cit] = t.value;
+    else if (t.dataset.aio) state.aio[t.dataset.aio] = t.value;
+    else if (t.dataset.aioq) { state.aioQs[+t.dataset.aioq] = t.value; rerender = true; }
+    else return;
+    const after = results();
+    // 初めて結果が入った項目だけオンにする（それ以外のオン・オフは触らない）
+    Object.keys(after).forEach(id => { if (before[id] && before[id].s === 'na' && after[id].s !== 'na') state.vis[id] = true; });
+    const rb = ringData(before, allChecks()), ra = ringData(after, allChecks());
+    ['meo', 'aio', 'citation'].forEach(r => { if (rb[r].pct == null && ra[r].pct != null) state.ringVis[r] = WD.RINGS.find(x => x.id === r).def; });
+    if (rerender) renderManual();
+    updateCounts(); persist();
   }
-  function applyPresetKeepManual() {
-    const keep = Object.assign({}, state.vis), ring = Object.assign({}, state.ringVis);
-    applyPreset(state.preset || 'all');
-    allChecks().forEach(ch => { if (!ch.manual && !/^(cit|aio)_/.test(ch.id) && ch.id in keep) state.vis[ch.id] = keep[ch.id]; });
-    WD.RINGS.forEach(r => { if (!['meo', 'aio', 'citation'].includes(r.id) && r.id in ring) state.ringVis[r.id] = ring[r.id]; });
-  }
-  $('#manual').addEventListener('change', onManual);
-  $('#manual').addEventListener('input', e => { if (e.target.tagName === 'INPUT' && e.target.type === 'number' || e.target.dataset.m === 'phone') { clearTimeout(onManual.t); onManual.t = setTimeout(() => onManual({ target: e.target, type: 'input' }), 400); } });
-  $('#manual').addEventListener('click', e => {
-    if (e.target.id === 'aioAdd') { state.aioQs.push(S.aioTemplate.replace('{area}', state.input.area).replace('{kw}', '').replace('{name}', state.input.name)); renderManual(); renderReport(); persist(); }
+  $('#tab-manual').addEventListener('change', e => onManual(e.target));
+  $('#tab-manual').addEventListener('click', e => {
+    if (e.target.id === 'aioAdd') { state.aioQs.push(S.aioTemplate.replace('{area}', state.input.area).replace('{kw}', '').replace('{name}', state.input.name)); state.vis['aio_' + (state.aioQs.length - 1)] = false; renderManual(); updateCounts(); persist(); }
   });
 
-  // 営業メモ（印刷しない）
+  // ── ③ 営業メモ（印刷しない） ─────────────────────
   function fillTalk(t, r, i) {
     return (t || '').replace(/\{v\}/g, r.v || '').replace(/\{d\}/g, r.d || '').replace(/\{area\}/g, i.area || '').replace(/\{kw1\}/g, (i.keywords || [])[0] || '').replace(/\{name\}/g, i.name || '');
   }
@@ -286,44 +331,40 @@
   function renderMemo() {
     const data = memoData();
     const focus = data.filter(d => d.focus), others = data.filter(d => !d.focus && d.lack.length).sort((a, b) => b.lack.length - a.lack.length);
-    const block = d => `<div class="memo-p"><div class="memo-h"><b>${esc(d.p.name)}</b> <span class="cnt">${d.lines.filter(l => l.r.s === 'bad').length} 要改善 / ${d.lines.filter(l => l.r.s === 'warn').length} 一部</span>
-        <button type="button" class="small" data-only="${esc(d.p.id)}">この商材の不足だけ表示</button></div>
-      ${d.lines.length ? `<ul>${d.lines.map(l => `<li class="${l.r.s}"><span class="badge ${l.r.s}">${ST[l.r.s]}</span> ${esc(l.text)}</li>`).join('')}</ul>` : '<p class="hint">この商材に関係する不足は見つかりませんでした。</p>'}
-      <p class="pitch">→ ${esc(d.p.pitch || '')}</p></div>`;
-    $('#memo').innerHTML = `<h3>営業メモ（刺しどころ）<button type="button" class="small" id="copyMemo">コピー</button></h3>
-      ${focus.length ? focus.map(block).join('') : '<p class="hint">上の「刺したい商材」を選ぶと、その商材につながる不足をここにまとめます（選んだ商材は HP を多めのページまで調べます）。</p>'}
-      ${others.length ? `<h4>ほかに刺せそうな商材</h4><ul class="others">${others.map(d => `<li><b>${esc(d.p.name)}</b>：${d.lack.length} 項目（${d.lack.slice(0, 3).map(c => esc(c.label.replace(/[「」]/g, ''))).join('、')}${d.lack.length > 3 ? '…' : ''}） <button type="button" class="small" data-addfocus="${esc(d.p.id)}">重点に追加</button></li>`).join('')}</ul>` : ''}`;
+    const block = d => `<section class="card memo-p"><header><h3>${esc(d.p.name)}</h3>
+        <span class="cnt"><span class="pill bad">要改善 ${d.lines.filter(l => l.r.s === 'bad').length}</span> <span class="pill warn">一部対応 ${d.lines.filter(l => l.r.s === 'warn').length}</span></span></header>
+      <p class="pitch">${esc(d.p.pitch || '')}</p>
+      ${d.lines.length ? `<ul>${d.lines.map(l => `<li><span class="pill ${l.r.s}">${ST[l.r.s]}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>` : '<p class="hint">この商材につながる不足は見つかりませんでした。</p>'}</section>`;
+    $('#tab-memo').innerHTML = `
+      <p class="lead">社内用です。印刷・PDF には出ません。刺したい商材を選ぶと、その商材で解決できる不足をまとめます。</p>
+      <div class="toolbar"><span class="tl">刺したい商材</span><div class="focusbox"></div><span class="sp"></span><button type="button" class="ghost" id="copyMemo">メモをコピー</button></div>
+      ${focus.length ? focus.map(block).join('') : '<p class="empty">上で商材を選んでください。</p>'}
+      ${others.length ? `<section class="card"><header><h3>ほかに刺せそうな商材</h3></header>${others.map(d => `<div class="mrow"><span class="mn">${esc(d.p.name)}</span><span class="pv">不足 ${d.lack.length} 項目<small>${d.lack.slice(0, 4).map(c => esc(c.label.replace(/[「」]/g, ''))).join('、')}${d.lack.length > 4 ? ' ほか' : ''}</small></span></div>`).join('')}
+        <p class="hint">選んだ商材は HP を多めのページまで調べます。商材を変えたあと「条件を変える → 診断する」でやり直すと、その商材向けに調べ直します。</p></section>` : ''}`;
+    renderFocusChips();
   }
-  $('#memo').addEventListener('click', e => {
-    const only = e.target.closest('[data-only]'), add = e.target.closest('[data-addfocus]');
-    if (only) {
-      const res = results();
-      allChecks().forEach(ch => { const s = res[ch.id] && res[ch.id].s; state.vis[ch.id] = ch.products.includes(only.dataset.only) && (s === 'bad' || s === 'warn'); });
-      state.preset = 'custom'; renderControls(); renderReport(); persist();
-    }
-    if (add) { state.focus = [...new Set(state.focus.concat(add.dataset.addfocus))]; LS.set('wd_focus', state.focus); renderFocusChips(); renderAll(); persist(); }
-    if (e.target.id === 'copyMemo') {
-      const i = state.input;
-      const txt = [`【${i.name || i.url}】WEB診断 営業メモ`, `${i.url} / ${i.area} / ${i.keywords.join('、')}`, '']
-        .concat(memoData().filter(d => d.focus || d.lack.length).flatMap(d => [`■ ${d.p.name}${d.focus ? '（重点）' : ''}`, ...d.lines.map(l => `・[${ST[l.r.s]}] ${l.text}`), `→ ${d.p.pitch || ''}`, ''])).join('\n');
-      navigator.clipboard.writeText(txt).then(() => { e.target.textContent = 'コピーしました'; setTimeout(() => e.target.textContent = 'コピー', 1500); });
-    }
+  $('#tab-memo').addEventListener('click', e => {
+    if (e.target.id !== 'copyMemo') return;
+    const i = state.input;
+    const txt = [`【${i.name || i.url}】WEB診断 営業メモ`, `${i.url} / ${i.area} / ${i.keywords.join('、')}`, '']
+      .concat(memoData().filter(d => d.focus || d.lack.length).flatMap(d => [`■ ${d.p.name}${d.focus ? '（重点）' : ''}`, ...d.lines.map(l => `・[${ST[l.r.s]}] ${l.text}`), `→ ${d.p.pitch || ''}`, ''])).join('\n');
+    navigator.clipboard.writeText(txt).then(() => { e.target.textContent = 'コピーしました'; setTimeout(() => e.target.textContent = 'メモをコピー', 1500); });
   });
 
-  // レポート
+  // ── ④ レポート ──────────────────────────────────
   function ringSvg(pct, lv) {
     const r = 26, C = 2 * Math.PI * r, v = pct == null ? 0 : Math.max(0, Math.min(100, pct));
     return `<svg viewBox="0 0 64 64" class="ring ${lv}"><circle cx="32" cy="32" r="${r}" class="bg"/><circle cx="32" cy="32" r="${r}" class="fg" stroke-dasharray="${C * v / 100} ${C}" transform="rotate(-90 32 32)"/></svg>`;
   }
   function radarSvg(axes) {
     const n = axes.length; if (n < 3) return '';
-    const cx = 150, cy = 120, R = 85;
+    const cx = 160, cy = 115, R = 80;
     const pt = (k, f) => { const a = -Math.PI / 2 + 2 * Math.PI * k / n; return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f]; };
     const poly = vals => vals.map((v, k) => pt(k, (v || 0) / 100).join(',')).join(' ');
     const grid = [0.25, 0.5, 0.75, 1].map(f => `<polygon points="${axes.map((_, k) => pt(k, f).join(',')).join(' ')}" class="grid"/>`).join('');
-    const labels = axes.map((a, k) => { const [x, y] = pt(k, 1.22); return `<text x="${x}" y="${y}" text-anchor="${Math.abs(x - cx) < 5 ? 'middle' : x > cx ? 'start' : 'end'}" dominant-baseline="middle">${esc(a.label)} <tspan class="v">${a.self ?? '—'}</tspan></text>`; }).join('');
+    const labels = axes.map((a, k) => { const [x, y] = pt(k, 1.2); return `<text x="${x}" y="${y}" text-anchor="${Math.abs(x - cx) < 5 ? 'middle' : x > cx ? 'start' : 'end'}" dominant-baseline="middle">${esc(a.label)} <tspan class="v">${a.self ?? '—'}</tspan></text>`; }).join('');
     const hasCmp = axes.some(a => a.cmp != null) && state.opts.compare;
-    return `<svg viewBox="0 0 300 245" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
+    return `<svg viewBox="0 0 320 230" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
       ${hasCmp ? `<polygon points="${poly(axes.map(a => a.cmp))}" class="cmp"/>` : ''}<polygon points="${poly(axes.map(a => a.self))}" class="self"/>${labels}</svg>
       ${hasCmp ? '<div class="legend"><span class="ls"></span>自院 <span class="lc"></span>比較対象の平均</div>' : ''}`;
   }
@@ -331,61 +372,43 @@
   function renderReport() {
     const o = state.opts, i = state.input, res = results(), checks = allChecks();
     const rd = ringData(res, checks);
-    const vis = id => state.vis[id] !== false;
     const cmpLine = id => {
       if (!o.compare || !state.comps.length || /^(cit|aio)_/.test(id) || (WD.CHECKS.find(c => c.id === id) || {}).manual) return '';
       const rs = state.comps.map(c => c.auto[id]).filter(r => r && r.s in SCORE);
-      if (!rs.length) return '';
-      return `<div class="cmp">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院が良好</div>`;
+      return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院が良好</p>` : '';
     };
-    let cats = WD.CATEGORIES.map(c => ({ c, rows: checks.filter(ch => ch.cat === c.id) }));
+    let cats = WD.CATEGORIES.map(c => ({ c, rows: checks.filter(ch => ch.cat === c.id && vis(ch.id)) })).filter(x => x.rows.length);
     if (o.focusFirst) {
       cats.forEach(x => x.rows.sort((a, b) => (isFocus(b) ? 1 : 0) - (isFocus(a) ? 1 : 0)));
       cats.sort((a, b) => (b.rows.some(isFocus) ? 1 : 0) - (a.rows.some(isFocus) ? 1 : 0));
     }
-    const section = ({ c, rows }) => {
-      const shown = rows.filter(ch => vis(ch.id));
-      const rowsHtml = rows.filter(ch => vis(ch.id) || !o.hideOff).map(ch => {
-        const r = res[ch.id] || { s: 'na', v: '-' }, on = vis(ch.id), f = isFocus(ch);
-        const prodTag = o.productNames && ch.products.length && (r.s === 'bad' || r.s === 'warn') ? `<div class="prod">関連サービス：${ch.products.map(prodName).map(esc).join('／')}</div>` : '';
-        return `<tr class="${on ? '' : 'off'} ${f ? 'focus' : ''}">
-          <td class="tg no-print"><input type="checkbox" data-vis="${esc(ch.id)}" ${on ? 'checked' : ''}></td>
-          <th>${esc(ch.label)}${f ? '<span class="fmark no-print">重点</span>' : ''}</th>
-          <td class="st"><span class="badge ${r.s}">${ST[r.s]}</span></td>
-          <td class="val">${esc(r.v)}</td>
-          <td class="det">${o.detail && r.d ? `<div>${esc(r.d)}</div>` : ''}${cmpLine(ch.id)}${o.fix && ch.fix && (r.s === 'bad' || r.s === 'warn') ? `<div class="fix">${esc(ch.fix)}</div>` : ''}${prodTag}</td></tr>`;
-      }).join('');
-      if (!rowsHtml) return '';
-      const sc = catScore(res, rows.map(x => x.id));
-      return `<section class="cat ${shown.length ? '' : 'alloff'}"><h3>${esc(c.label)}${sc && shown.length === rows.length ? ` <small>${sc.pct} 点</small>` : ''}</h3><table class="rows">${rowsHtml}</table></section>`;
-    };
+    const section = ({ c, rows }) => `<section class="cat"><h3>${esc(c.label)}</h3>${rows.map(ch => {
+      const r = res[ch.id], lack = r.s === 'bad' || r.s === 'warn';
+      const extra = [o.detail && r.d ? `<p class="rd">${esc(r.d)}</p>` : '', cmpLine(ch.id), o.fix && ch.fix && lack ? `<p class="fix">${esc(ch.fix)}</p>` : '',
+        o.productNames && ch.products.length && lack ? `<p class="prod">関連サービス：${ch.products.map(prodName).map(esc).join('／')}</p>` : ''].join('');
+      return `<div class="rrow"><div class="rl">${esc(ch.label)}</div><div><span class="pill ${r.s}">${ST[r.s]}</span></div><div class="rv">${esc(r.v)}</div>${extra ? `<div class="rx">${extra}</div>` : ''}</div>`;
+    }).join('')}</section>`;
     const ringsHtml = o.rings ? WD.RINGS.filter(r => state.ringVis[r.id]).map(r => {
       const d = rd[r.id], lv = level(d.pct);
-      return `<div class="rg">${ringSvg(d.pct, lv)}<div class="rv"><b>${esc(d.text)}</b><small>${esc(d.max)}</small></div>
-        <div class="rl">${esc(r.label)}</div><div class="rs ${lv}">${ST[lv]}</div>${o.compare && d.cmp != null ? `<div class="rc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
+      return `<div class="rg"><div class="rw">${ringSvg(d.pct, lv)}<div class="rvv"><b>${esc(d.text)}</b><small>${esc(d.max)}</small></div></div>
+        <div class="rgl">${esc(r.label)}</div><span class="pill ${lv}">${ST[lv]}</span>${o.compare && d.cmp != null ? `<div class="rc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
     }).join('') : '';
     const axes = ['seo', 'content', 'cta', 'measure', 'meo'].map(id => {
       const ids = checks.filter(c => c.cat === id).map(c => c.id); const sc = catScore(res, ids);
       return { label: WD.CATEGORIES.find(c => c.id === id).short, self: sc ? sc.pct : null, cmp: compAvg(c => { const s = catScore(c.auto, ids); return s ? s.pct : null; }) };
     }).filter(a => a.self != null);
-    const fixes = checks.filter(ch => vis(ch.id) && res[ch.id] && res[ch.id].s === 'bad' && ch.fix);
+    const fixes = checks.filter(ch => vis(ch.id) && res[ch.id].s === 'bad' && ch.fix);
     const d = new Date(state.createdAt);
-    const pageNote = state.self.lite ? `自院 HP は ${state.self.lite.pageCount} ページを確認` : '';
+    const top = [ringsHtml ? `<div class="rings">${ringsHtml}</div>` : '', o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''].join('');
     $('#report').innerHTML = `
-      <div class="rhead"><span class="brand">${esc(S.brand)}</span><span class="rtitle">${esc(S.reportTitle)}</span></div>
+      <div class="rhead"><span class="brand">${esc(S.brand)}</span><span class="rtitle">${esc(S.reportTitle)}</span><span class="rdate">${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日</span></div>
       <h2>${esc(i.name || i.url)} 様</h2>
-      <p class="meta">${esc(i.url)}　${esc(i.area)}　${esc(i.keywords.join('、'))}${state.comps.length ? `　／　比較対象：${state.comps.map(c => esc(c.name)).join('、')}` : ''}</p>
-      ${state.self.lite && state.self.lite.error ? `<p class="err">HP を取得できませんでした：${esc(state.self.lite.error)}</p>` : ''}
-      ${ringsHtml ? `<div class="rings">${ringsHtml}</div>` : ''}
-      ${o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''}
-      ${cats.map(section).join('')}
-      ${o.fixList && fixes.length ? `<section class="fixes"><h3>改善のヒント</h3>${fixes.map(ch => `<div class="fx"><b>${esc(ch.label)}</b><p>${esc(ch.fix)}</p></div>`).join('')}</section>` : ''}
-      <p class="foot">診断日 ${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日。${pageNote}。HP は公開されている内容を機械的に確認したもので、画像内の文字や確認していないページの内容は判定に含まれないことがあります。Google マップ・医療ポータル・AI の回答は担当者が確認した時点のもので、検索順位や集患効果を保証するものではありません。</p>`;
+      <p class="meta">${[esc(i.url), esc(i.area), esc(i.keywords.join('、'))].filter(Boolean).join('　｜　')}${state.comps.length && o.compare ? `<br>比較対象：${state.comps.map(c => esc(c.name)).join('、')}` : ''}</p>
+      ${top ? `<div class="rtop">${top}</div>` : ''}
+      ${cats.length ? cats.map(section).join('') : '<p class="empty">載せる項目がありません。「① 項目を選ぶ」でオンにしてください。</p>'}
+      ${o.fixList && fixes.length ? `<section class="cat fixes"><h3>改善のまとめ</h3>${fixes.map(ch => `<div class="fx"><b>${esc(ch.label)}</b><p>${esc(ch.fix)}</p></div>`).join('')}</section>` : ''}
+      <p class="foot">HP は公開されている内容を機械的に確認したもので、画像内の文字や確認していないページの内容は判定に含まれないことがあります（自院 HP は ${state.self.lite ? state.self.lite.pageCount : 0} ページを確認）。Google マップ・医療ポータル・AI の回答は担当者が確認した時点のもので、検索順位や集患効果を保証するものではありません。</p>`;
   }
-  $('#report').addEventListener('change', e => {
-    const id = e.target.dataset.vis; if (!id) return;
-    state.vis[id] = e.target.checked; state.preset = 'custom'; renderControls(); renderReport(); persist();
-  });
 
   // ── 保存・履歴 ───────────────────────────────────
   function persist() {
@@ -395,7 +418,9 @@
   }
   function load(st) {
     state = st; if (!state.opts) state.opts = freshOpts();
-    fillInput(state.input); renderFocusChips(); renderAll();
+    if (!state.vis) state.vis = {}; if (!state.ringVis) state.ringVis = {};
+    initVis(); fillInput(state.input); showForm(false); renderFocusChips(); renderAll(); showTab('pick');
+    $('#doneNote').textContent = new Date(state.createdAt).toLocaleString('ja-JP') + ' の診断';
     $('#workspace').hidden = false; logEl.hidden = true;
   }
   $('#histBtn').addEventListener('click', () => {
