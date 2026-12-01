@@ -109,11 +109,26 @@ async function psi(target, key) {
   return trimPsi(await res.json());
 }
 
+// Google Places の呼び出し回数を月ごとに数え、上限（既定 900 回。無料枠 1,000 回の手前）で止めます
+const USAGE_FILE = path.join(__dirname, 'places-usage.json');
+const PLACES_LIMIT = Number(process.env.PLACES_MONTHLY_LIMIT || 900);
+const placesMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit' }).format(new Date());
+function placesUsage() { try { return JSON.parse(fs.readFileSync(USAGE_FILE, 'utf8')); } catch { return {}; } }
+function placesCount(sku) {
+  const u = placesUsage(), key = sku + '_' + placesMonth();
+  if ((u[key] || 0) >= PLACES_LIMIT) return `今月の Google マップ自動取得は上限（${PLACES_LIMIT} 回）に達したため止めています。手入力してください`;
+  u[key] = (u[key] || 0) + 1;
+  fs.writeFileSync(USAGE_FILE, JSON.stringify(u));
+  return '';
+}
+
 // Google Places（MEO）と Gemini（AI の回答確認）。キーは画面の設定か環境変数 PLACES_API_KEY / GEMINI_API_KEY
 async function apiCall(kind, payload, key) {
   if (kind === 'places') {
     const k = key || process.env.PLACES_API_KEY;
     if (!k) return { error: { message: 'Google Places の API キーが未設定です' } };
+    const over = placesCount(String(payload.mask || '').includes('reviews') ? 'A' : 'B');
+    if (over) return { error: { message: over } };
     const r = await fetch('https://places.googleapis.com/v1/places:searchText', { method: 'POST', signal: AbortSignal.timeout(30000),
       headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': String(payload.mask || '') }, body: JSON.stringify(payload.body) });
     return await r.json();
@@ -146,7 +161,8 @@ http.createServer(async (req, res) => {
       try { return send(res, 200, await psi(u.searchParams.get('url'), u.searchParams.get('key'))); }
       catch (e) { return send(res, 200, { error: { message: String(e && e.message || e) } }); }
     }
-    if (u.pathname === '/api/config') return send(res, 200, { psi: !!process.env.PSI_API_KEY, places: !!process.env.PLACES_API_KEY, gemini: !!process.env.GEMINI_API_KEY });
+    if (u.pathname === '/api/config') return send(res, 200, { psi: !!process.env.PSI_API_KEY, places: !!process.env.PLACES_API_KEY, gemini: !!process.env.GEMINI_API_KEY,
+      placesUsed: Math.max(0, ...['A', 'B'].map(k => placesUsage()[k + '_' + placesMonth()] || 0)), placesLimit: PLACES_LIMIT });
     if (u.pathname === '/api/call' && req.method === 'POST') {
       let raw = '';
       for await (const ch of req) { raw += ch; if (raw.length > 200000) break; }

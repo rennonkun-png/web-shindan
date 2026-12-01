@@ -1505,7 +1505,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
         <label>Gemini のモデル名<input id="sGModel" value="${esc(S.geminiModel)}"></label>
         <label>比較医院を空欄にしたとき自動で選ぶ数（0〜5）<input id="sAutoComps" type="number" min="0" max="5" value="${esc(S.autoComps)}"></label>
       </div>
-      <p class="hint">キーは空欄でも使えます（その場合 MEO と AI は手入力）。Gemini は <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio ↗</a> で無料のキーを作れます。Google Places は Google Cloud で請求先の登録が必要で、毎月の無料枠を超えると料金がかかります（1 回の診断で 2 回呼び出します）。キーはこのブラウザにだけ保存されます。</p>
+      <p class="hint">キーは空欄でも使えます（その場合 MEO と AI は手入力）。Gemini は <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio ↗</a> で無料のキーを作れます。Google Places は Google Cloud で請求先（カード）の登録が必要ですが、このツールは月 <span id="sPlLimit">900</span> 回で自動的に止まるので、無料枠（月 1,000 回）を超えません（今月の利用：<span id="sPlUsed">－</span> 回）。キーはこのブラウザにだけ保存されます。</p>
       <div class="grid2"><label>レポートの左上の表記<input id="sBrand" value="${esc(S.brand)}"></label><label>レポートの題名<input id="sTitle" value="${esc(S.reportTitle)}"></label></div>
       <h4>商材</h4>
       <table class="mtable prods"><tr><th>商材名</th><th>提案の一言（営業メモ用）</th><th>調べるページ数</th><th></th></tr>
@@ -1519,7 +1519,8 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
       <label>AI への質問のひな形（{area} {kw} {name} が置き換わります）<input id="sAio" value="${esc(S.aioTemplate)}"></label>
       <p><button type="button" class="small ghost" id="sReset">設定を初期状態に戻す</button></p>`;
   }
-  $('#setBtn').addEventListener('click', () => { renderSettings(); $('#setDlg').showModal(); });
+  $('#setBtn').addEventListener('click', () => { renderSettings(); $('#setDlg').showModal();
+    WD.serverConfig().then(c => { if (c && c.placesLimit && $('#sPlLimit')) { $('#sPlLimit').textContent = c.placesLimit; $('#sPlUsed').textContent = c.placesUsed || 0; } }); });
   $('#setBody').addEventListener('click', e => {
     if (e.target.id === 'pAdd') { readSettingsForm(); S.products.push({ id: 'p' + Date.now().toString(36), name: '新しい商材', pitch: '', crawl: 8 }); renderSettings(); }
     if (e.target.dataset.pdel) { readSettingsForm(); S.products.splice(+e.target.dataset.pdel, 1); renderSettings(); }

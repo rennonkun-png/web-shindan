@@ -74,7 +74,9 @@ function psi(target) {
 // Google Places（MEO）と Gemini（AI の回答確認）。キーは画面の設定か、スクリプト プロパティ PLACES_API_KEY / GEMINI_API_KEY
 function getConfig() {
   var p = PropertiesService.getScriptProperties();
-  return { psi: !!p.getProperty('PSI_API_KEY'), places: !!p.getProperty('PLACES_API_KEY'), gemini: !!p.getProperty('GEMINI_API_KEY') };
+  var ym = Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM');
+  return { psi: !!p.getProperty('PSI_API_KEY'), places: !!p.getProperty('PLACES_API_KEY'), gemini: !!p.getProperty('GEMINI_API_KEY'),
+    placesUsed: Math.max(+(p.getProperty('PLACES_A_' + ym) || 0), +(p.getProperty('PLACES_B_' + ym) || 0)), placesLimit: +(p.getProperty('PLACES_MONTHLY_LIMIT') || 900) };
 }
 
 function apiCall(kind, payload, key) {
@@ -83,6 +85,8 @@ function apiCall(kind, payload, key) {
     if (kind === 'places') {
       var k = key || p.getProperty('PLACES_API_KEY');
       if (!k) return { error: { message: 'Google Places の API キーが未設定です' } };
+      var over = placesCount_(String(payload.mask || '').indexOf('reviews') >= 0 ? 'A' : 'B');
+      if (over) return { error: { message: over } };
       var r = UrlFetchApp.fetch('https://places.googleapis.com/v1/places:searchText', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
         headers: { 'X-Goog-Api-Key': k, 'X-Goog-FieldMask': String(payload.mask || '') }, payload: JSON.stringify(payload.body) });
       return JSON.parse(r.getContentText());
@@ -97,4 +101,20 @@ function apiCall(kind, payload, key) {
     }
     return { error: { message: 'unknown kind' } };
   } catch (e) { return { error: { message: String(e && e.message || e) } }; }
+}
+
+// Google Places の呼び出し回数を月ごとに数え、上限（既定 900 回。無料枠 1,000 回の手前）で止めます。
+// 上限はスクリプト プロパティ PLACES_MONTHLY_LIMIT で変えられます。月の区切りは Google の請求と同じ太平洋時間です。
+function placesCount_(sku) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    var p = PropertiesService.getScriptProperties();
+    var key = 'PLACES_' + sku + '_' + Utilities.formatDate(new Date(), 'America/Los_Angeles', 'yyyyMM');
+    var limit = +(p.getProperty('PLACES_MONTHLY_LIMIT') || 900);
+    var n = +(p.getProperty(key) || 0);
+    if (n >= limit) return '今月の Google マップ自動取得は上限（' + limit + ' 回）に達したため止めています。手入力してください';
+    p.setProperty(key, String(n + 1));
+    return '';
+  } finally { lock.releaseLock(); }
 }
