@@ -279,6 +279,7 @@ WD.DEFAULT_PRODUCTS = [
 WD.DEFAULT_PORTALS = [
   { name: 'Medical DOC', domain: 'medicaldoc.jp' },
   { name: 'EPARK', domain: 'epark.jp' },
+  { name: 'EPARK歯科', domain: 'haisha-yoyaku.jp' },
   { name: 'Caloo', domain: 'caloo.jp' },
   { name: '病院なび', domain: 'byoinnavi.jp' },
   { name: 'ドクターズ・ファイル', domain: 'doctorsfile.jp' },
@@ -338,7 +339,7 @@ WD.CATEGORIES = [
   { id: 'invest', label: '制作・外部サービス', short: '制作' },
   { id: 'meo', label: 'MEO（Google マップの評判）', short: 'MEO' },
   { id: 'citation', label: 'サイテーション（医療ポータルへの掲載）', short: 'ポータル' },
-  { id: 'aio', label: 'AIO（AI の回答に出るか）', short: 'AIO' }
+  { id: 'aio', label: 'AIO（AI の回答に出るか・AI に伝わる土台）', short: 'AIO' }
 ];
 
 // 上部のスコア
@@ -361,6 +362,17 @@ WD.TERMS = {
 WD.NOT_CLINIC = ['epark', 'medicaldoc', 'medee', 'caloo', 'byoinnavi', 'doctorsfile', 'qlife', 'shika-town', 'haisha-yoyaku', '4618', 'ha-channel', 'google.', 'yahoo.', 'wikipedia', 'facebook', 'instagram', 'youtube', 'twitter', 'x.com', 'tiktok', 'line.me', 'hotpepper', 'navitime', 'ekiten', 'itp.ne.jp', 'mapion', 'jobmedley', 'indeed', 'guppy', '.lg.jp', '.go.jp', 'rakuten', 'amazon', 'note.com', 'ameblo', 'prtimes', 'minkou', 'hospita', 'scuel', 'fdoc', 'clinicfor', 'mamari', 'kireilign', 'implant-net', 'kyousei-shika', 'docodoco', 'dental-book', 'haisha-guide', 'denternet', 'shikaosusume', 'byoin', 'kakaku', 'ishachoku', 'medicalnote', 'ubie', 'medley', 'jda.or.jp', 'dental.or.jp', 'med.or.jp'];
 
 WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてください。';
+
+// AI への追加の質問（設定画面で変更できます）。{area} {base} {name} {symptom} が置き換わります
+WD.AIO_EXTRA = [
+  '{area}で{symptom}ときに、すぐ診てもらえる{base}はありますか？',
+  '{area}で土日も診療している{base}を教えてください。',
+  '{area}で子ども連れでも通いやすい{base}はありますか？',
+  '{area}で口コミの評判が良い{base}はどこですか？',
+  '{area}の「{name}」はどんな医院ですか？特徴や評判を教えてください。'
+];
+// AI の巡回プログラム（robots.txt で拒否していないかを見ます）
+WD.AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'CCBot', 'Bingbot', 'Googlebot'];
 
 </script>
 <script>
@@ -636,7 +648,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
       services: detectServices(extBlob + ' ' + htmlBlob.slice(0, 400000)),
       terms: countTerms(okPages),
       phones: extractPhones(allText, allLinks),
-      latestText, latestSitemap: sitemap && sitemap.lastmod, sitemap, robotsOk: robots.ok && !/<html/i.test(robots.html || ''), psi
+      latestText, latestSitemap: sitemap && sitemap.lastmod, sitemap, robotsOk: robots.ok && !/<html/i.test(robots.html || ''), robotsTxt: robots.ok && !/<html/i.test(robots.html || '') ? robots.html : '', psi
     };
   };
 
@@ -825,6 +837,38 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     { id: 'services', cat: 'invest', label: 'お金をかけている外部サービス', products: [], info: true,
       run: c => { const s = c.services; const list = ['reserve', 'monshin', 'chat', 'line', 'heatmap'].flatMap(k => s[k].map(x => `${WD.SERVICES[k].label}:${x}`)); return R('info', list.length ? `${list.length} 件` : 'なし', list.join('・')); } },
 
+    // AIO：AI に伝わる土台（自動）
+    { id: 'ai_bots', cat: 'aio', label: 'AI・検索エンジンの巡回を拒否していないか', products: ['hp'],
+      fix: 'robots.txt で AI や検索エンジンの巡回を拒否していると、AI の回答や検索結果に出にくくなります。設定を見直しましょう。',
+      talk: 'HP が {v}。AI や検索に情報が届かない設定になっています。',
+      run: c => { const t = c.robotsTxt || ''; if (!t) return R('good', '拒否していない', 'robots.txt なし、または制限なし');
+        const blocked = []; let uas = [], inRules = false;
+        t.split(/\r?\n/).forEach(l => { const m = /^\s*([A-Za-z-]+)\s*:\s*(.*?)\s*(#.*)?$/.exec(l); if (!m) return; const k = m[1].toLowerCase(), v = m[2];
+          if (k === 'user-agent') { if (inRules) { uas = []; inRules = false; } uas.push(v.toLowerCase()); }
+          else if (k === 'disallow' || k === 'allow') { inRules = true; if (k === 'disallow' && v === '/') uas.forEach(u => blocked.push(u)); } });
+        if (blocked.includes('*')) return R('bad', 'すべての巡回を拒否', 'robots.txt で全体を Disallow にしています');
+        const hit = WD.AI_BOTS.filter(b => blocked.includes(b.toLowerCase()));
+        return hit.length ? R(hit.some(b => /Googlebot|Bingbot/.test(b)) ? 'bad' : 'warn', `${hit.length} 種類を拒否`, hit.join(', ')) : R('good', '拒否していない'); } },
+    { id: 'ai_entity', cat: 'aio', label: '医院の基本情報が文章で書かれているか', products: ['hp'],
+      fix: '医院名・住所・電話番号・診療時間を、画像ではなく文字で載せましょう。AI は画像の中の文字を読み取れないことがあります。',
+      talk: '基本情報のうち文字で読めるのは {v}。画像で載せていて AI に伝わっていない可能性があります。',
+      run: (c, i) => { const t = c.allText; const nm = (i.name || '').replace(/\s|　/g, ''); const items = [['医院名', nm ? t.replace(/\s|　/g, '').includes(nm) : null], ['住所', /〒?\s*\d{3}[-‐－]\d{4}|[都道府県市区町村].{1,12}\d+(丁目|[-‐－]\d+)/.test(t)], ['電話番号', c.phones.length > 0], ['診療時間', /(診療|受付)時間/.test(t) && /\d{1,2}[:：時]\d{0,2}/.test(t)]].filter(x => x[1] !== null);
+        const ok = items.filter(x => x[1]); const ng = items.filter(x => !x[1]).map(x => x[0]);
+        return R(ng.length === 0 ? 'good' : ng.length === 1 ? 'warn' : 'bad', `${ok.length} / ${items.length} 項目`, ng.length ? '文字で見つからない：' + ng.join('・') : ''); } },
+    { id: 'ai_faq', cat: 'aio', label: '質問と答えの形の情報（よくある質問）', products: ['hp', 'nomoca_ai'],
+      fix: '患者さんがよく聞くことを「質問と答え」の形で載せると、AI が回答に引用しやすくなります。',
+      talk: '質問と答えの形の情報が{v}。AI が引用できる材料が少ない状態です。',
+      run: c => { const schema = /"@type"\s*:\s*"FAQPage"/i.test(c.htmlBlob); const page = !!c.keyMap.faq; const text = /よくある(ご)?質問|Q\s?&\s?A|ＦＡＱ|FAQ/i.test(c.allText);
+        return schema ? R('good', 'あり（構造化データつき）') : page ? R('good', 'ページあり') : text ? R('warn', '記載のみ') : R('bad', '見つからず'); } },
+    { id: 'ai_author', cat: 'aio', label: '誰が診るかの情報（院長の経歴・資格）', products: ['mdoc', 'hp'],
+      fix: 'AI は信頼できる情報源を優先します。院長の経歴・資格・所属学会を文字で載せましょう。',
+      talk: '院長の経歴・資格が{v}。AI にとって信頼できる医院と判断する材料が足りません。',
+      run: (c, i, m) => { const r = WD.CHECKS.find(x => x.id === 'doctor').run(c, i, m); return R(r.s, r.v, r.d); } },
+    { id: 'ai_schema', cat: 'aio', label: 'AI・検索エンジン向けの構造化データ（医療機関）', products: ['hp', 'mdoc'],
+      fix: '医療機関であること・住所・診療時間を構造化データで伝えると、AI が医院を正しく認識しやすくなります。',
+      talk: '構造化データ（医療機関）が{v}。AI が医院を正しく認識しにくい状態です。',
+      run: (c, i, m) => { const r = WD.CHECKS.find(x => x.id === 'schema').run(c, i, m); return R(r.s, r.v, r.d); } },
+
     // MEO（手入力）
     { id: 'meo_rating', cat: 'meo', manual: true, label: 'Google マップの評価', products: ['meo'],
       fix: '来院された方に口コミをお願いする仕組みをつくると、評価が安定します。',
@@ -906,7 +950,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
   // ── 設定 ─────────────────────────────────────────
   function defaults() {
     return { psiKey: '', brand: 'GENOVA', reportTitle: 'WEB 診断レポート', products: WD.DEFAULT_PRODUCTS, portals: WD.DEFAULT_PORTALS,
-      aioTemplate: WD.AIO_TEMPLATE, productMap: {}, placesKey: '', geminiKey: '', geminiModel: 'gemini-flash-latest', autoComps: 3 };
+      aioTemplate: WD.AIO_TEMPLATE, productMap: {}, placesKey: '', geminiKey: '', geminiModel: 'gemini-flash-latest', autoComps: 3, aioExtra: WD.AIO_EXTRA };
   }
   let S = Object.assign(defaults(), LS.get('wd_settings', {}));
   const saveSettings = () => LS.set('wd_settings', S);
@@ -1075,12 +1119,16 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
         manual: Object.assign({}, prev ? prev.manual : {}, meoAuto && !meoAuto.error ? meoAuto.manual : {}),
         meoAuto: meoAuto && !meoAuto.error ? { at: new Date().toISOString(), name: meoAuto.name, mapsUrl: meoAuto.mapsUrl, ai: !!meoAuto.ai } : null,
         citation: Object.assign({}, prev ? prev.citation : {}, citAuto), citAuto: Object.keys(citAuto),
-        aio: prev ? prev.aio : {}, aioAuto: {},
-        aioQs: prev ? prev.aioQs : null, vis: prev ? prev.vis : {}, ringVis: prev ? prev.ringVis : {}, opts: prev ? prev.opts : freshOpts()
+        aio: {}, aioAuto: {},
+        aioQs: defaultAioQs(input), vis: prev ? prev.vis : {}, ringVis: prev ? prev.ringVis : {}, opts: prev ? prev.opts : freshOpts()
       };
-      if (!state.aioQs) state.aioQs = defaultAioQs(input);
+      if (prev) { // 同じ質問の手入力は引き継ぐ。項目の番号が変わるので表示の選択は付け直す
+        state.aioQs.forEach((q, n) => { const k = prev.aioQs.indexOf(q); if (k >= 0 && prev.aio[k]) state.aio[n] = prev.aio[k]; });
+        Object.keys(state.vis).forEach(k => { if (/^aio_/.test(k)) delete state.vis[k]; });
+      }
       if (geminiOn && !self.error && input.name) {
-        for (let n = 0; n < state.aioQs.length; n++) { mk('AI')(`AI の回答を確認中（${n + 1} / ${state.aioQs.length}）…`); await runAio(n); }
+        let qi = 0, done = 0;
+        await Promise.all([0, 1].map(async () => { while (qi < state.aioQs.length) { const n = qi++; await runAio(n); mk('AI')(`AI の回答を確認中（${++done} / ${state.aioQs.length}）…`); } }));
         mk('AI')('AI の回答：完了');
       }
       state.autoInfo = { places: placesOn, gemini: geminiOn, search: kw.some(k => k.ok) };
@@ -1140,20 +1188,30 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     return { manual, comps: [], name: input.name, ai: true };
   }
   const norm = t => String(t || '').replace(/[\s　・\-‐－]/g, '').toLowerCase();
+  const isNameQ = q => !!state.input.name && q.includes(`「${state.input.name}」`);
   async function runAio(n) {
     const q = state.aioQs[n];
     const r = await WD.api('gemini', { model: S.geminiModel || 'gemini-flash-latest', body: { contents: [{ parts: [{ text: q }] }], tools: [{ google_search: {} }] } }, S.geminiKey);
     if (!r || r.error || !r.candidates) { state.aioAuto[n] = { error: r && r.error ? (r.error.message || String(r.error)) : '応答なし' }; return; }
-    const text = ((r.candidates[0].content || {}).parts || []).map(p => p.text || '').join('');
+    const cand = r.candidates[0];
+    const text = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
     const core = norm(state.input.name).replace(/^医療法人(社団|財団)?[^会]*会/, '');
     const ans = norm(text);
-    state.aio[n] = core && ans.includes(core) ? 'y' : 'n';
-    state.aioAuto[n] = { at: new Date().toISOString(), model: r.modelVersion || S.geminiModel, comps: state.comps.filter(c => c.name && ans.includes(norm(c.name))).map(c => c.name) };
+    const appears = !!core && ans.includes(core);
+    // 医院名で聞いた質問は「AI が医院を知っているか」で判定する
+    state.aio[n] = isNameQ(q) ? (appears && !/見つかりません|情報(は|が)(ありません|得られません)|確認できません|わかりません|特定できません/.test(text) ? 'y' : 'n') : (appears ? 'y' : 'n');
+    const src = [...new Set((((cand.groundingMetadata || {}).groundingChunks) || []).map(c => c.web && (c.web.title || '')).filter(Boolean).map(t => t.toLowerCase().replace(/^www\./, '')))];
+    state.aioAuto[n] = { at: new Date().toISOString(), model: r.modelVersion || S.geminiModel, src, comps: state.comps.filter(c => c.name && ans.includes(norm(c.name))).map(c => c.name) };
   }
 
   function defaultAioQs(input) {
     const kws = input.keywords.length ? input.keywords : ['クリニック'];
-    return kws.slice(0, 3).map(kw => S.aioTemplate.replace('{area}', input.area || '').replace('{kw}', kw).replace('{name}', input.name || ''));
+    const dental = /歯/.test((input.name || '') + kws.join(''));
+    const base = dental ? '歯医者' : (kws[0] || 'クリニック');
+    const fill = t => t.replace(/\{area\}/g, input.area || '').replace(/\{name\}/g, input.name || '').replace(/\{base\}/g, base).replace(/\{symptom\}/g, dental ? '急に歯が痛くなった' : '急に体調が悪くなった');
+    const qs = kws.slice(0, 3).map(kw => fill(S.aioTemplate.replace(/\{kw\}/g, kw)));
+    (S.aioExtra || []).forEach(t => { if (/\{name\}/.test(t) && !input.name) return; const q = fill(t); if (!qs.includes(q)) qs.push(q); });
+    return qs;
   }
 
   // ── 結果のまとめ ─────────────────────────────────
@@ -1161,10 +1219,32 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     const out = Object.assign({}, state.self.auto);
     WD.CHECKS.filter(c => c.manual).forEach(c => { try { out[c.id] = c.run(state.self.lite || {}, state.input, state.manual || {}); } catch { out[c.id] = { s: 'na', v: '-' }; } });
     S.portals.forEach((p, i) => { const v = state.citation[p.name]; out['cit_' + i] = v === 'y' ? { s: 'good', v: '掲載あり' } : v === 'n' ? { s: 'bad', v: '確認できず' } : { s: 'na', v: '未確認' }; });
-    state.aioQs.forEach((q, i) => { const v = state.aio[i]; const au = (state.aioAuto || {})[i];
-      out['aio_' + i] = v === 'y' ? { s: 'good', v: '出た' } : v === 'n' ? { s: 'bad', v: '出ない' } : { s: 'na', v: '未確認' };
-      if (au && au.at) out['aio_' + i].d = `Gemini（Google 検索あり）の回答で確認。AI の回答は毎回変わります` + (state.comps.length ? `。比較対象 ${state.comps.length} 院のうち ${au.comps.length} 院が登場` : '');
+    const selfHost = ((state.self.lite && state.self.lite.host) || '').replace(/^www\./, '');
+    const autos = state.aioQs.map((q, i) => (state.aioAuto || {})[i]).filter(a => a && a.at);
+    state.aioQs.forEach((q, i) => { const v = state.aio[i]; const au = (state.aioAuto || {})[i]; const nq = isNameQ(q);
+      out['aio_' + i] = v === 'y' ? { s: 'good', v: nq ? '知っている' : '出た' } : v === 'n' ? { s: 'bad', v: nq ? '情報が出ない' : '出ない' } : { s: 'na', v: '未確認' };
+      if (au && au.at) out['aio_' + i].d = [au.comps.length ? `回答に出た比較医院：${au.comps.join('、')}` : '', au.src.length ? `AI が参照したサイト：${au.src.slice(0, 5).join('、')}` : ''].filter(Boolean).join('／');
       if (au && au.error) out['aio_' + i].d = 'AI での自動確認に失敗：' + au.error; });
+    // AI が何を見て答えたか
+    if (autos.length) {
+      const cnt = {}; autos.forEach(a => a.src.forEach(h => { cnt[h] = (cnt[h] || 0) + 1; }));
+      const hosts = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x]);
+      const selfN = autos.filter(a => a.src.some(h => h.includes(selfHost) || selfHost.includes(h))).length;
+      out.aio_src_self = { s: selfN >= Math.ceil(autos.length / 2) ? 'good' : selfN ? 'warn' : 'bad', v: `${autos.length} 問中 ${selfN} 問で参照`, d: selfN ? '' : 'AI は自院 HP を回答の根拠に使っていません' };
+      const used = S.portals.filter(p => p.domain && hosts.some(h => h.includes(p.domain.replace(/^www\./, ''))));
+      const miss = used.filter(p => state.citation[p.name] === 'n');
+      out.aio_src_portal = { s: miss.length ? 'bad' : used.length ? 'good' : 'info', v: miss.length ? `未掲載のサイトが根拠に：${miss.map(p => p.name).join('、')}` : used.length ? `掲載済みのサイトが根拠に：${used.map(p => p.name).join('、')}` : 'ポータルは使われず',
+        d: hosts.length ? `よく参照されたサイト：${hosts.slice(0, 6).map(h => `${h}（${cnt[h]}）`).join('、')}` : '' };
+      const mine = state.aioQs.filter((q, i) => !isNameQ(q) && state.aio[i] === 'y').length;
+      const cc = {}; autos.forEach(a => a.comps.forEach(n => { cc[n] = (cc[n] || 0) + 1; }));
+      const names = Object.keys(cc).sort((x, y) => cc[y] - cc[x]);
+      out.aio_comp = !state.comps.length ? { s: 'na', v: '比較医院なし' } : { s: names.some(n => cc[n] > mine) ? 'bad' : names.some(n => cc[n] === mine && mine > 0) ? 'warn' : 'good',
+        v: names.length ? names.slice(0, 4).map(n => `${n}（${cc[n]} 問）`).join('、') : '比較医院は出ていない', d: `自院は ${mine} 問で登場` };
+    } else { ['aio_src_self', 'aio_src_portal', 'aio_comp'].forEach(id => { out[id] = { s: 'na', v: '未確認', d: 'Gemini の API キーを設定すると自動で確認します' }; }); }
+    // 掲載ポータルの数（AI はポータルも情報源にします）
+    const cv = S.portals.map(p => state.citation[p.name]).filter(v => v === 'y' || v === 'n');
+    const cy = cv.filter(v => v === 'y').length;
+    out.aio_portal = cv.length ? { s: cy >= 3 ? 'good' : cy >= 1 ? 'warn' : 'bad', v: `${cv.length} サイト中 ${cy} サイトに掲載` } : { s: 'na', v: '未確認' };
     (state.kw || []).forEach((k, i) => {
       const on = [k.inTitle ? 'タイトルに記載あり' : 'タイトルに記載なし', k.kw === '歯医者' ? '' : (k.page ? '専用ページあり' : '専用ページなし'), `HP 内の記載 ${k.count} 回`].filter(Boolean).join('・');
       out['kw_' + i] = !k.ok ? { s: 'na', v: '順位を取得できず', d: on } :
@@ -1199,9 +1279,19 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     list.push({ id: 'kw_gap', cat: 'kw', label: '競合にあって自院に少ない診療内容', products: prodsOf('kw_gap').length ? prodsOf('kw_gap') : ['hp', 'mdoc'],
       fix: '比較対象の医院が載せている診療内容のページを用意すると、その診療で探す人にも見つけてもらえます。',
       talk: '競合の多くが載せている「{v}」が自院 HP にほとんどありません。{d}' });
-    state.aioQs.forEach((q, i) => list.push({ id: 'aio_' + i, cat: 'aio', label: `「${q}」`, products: prodsOf('aio_' + i),
-      fix: 'AI は Web 上の情報をもとに回答します。HP の案内の充実・構造化データ・ポータルへの掲載が AI に紹介される近道です。',
-      talk: `AI に「${q}」と聞いても名前が出ません。` }));
+    state.aioQs.forEach((q, i) => list.push({ id: 'aio_' + i, cat: 'aio', ord: 0, label: `「${q}」`, products: prodsOf('aio_' + i),
+      fix: isNameQ(q) ? 'AI が医院の情報を持っていません。HP に基本情報を文字で載せ、Google マップやポータルの情報をそろえると、AI に正しく伝わります。' : 'AI は Web 上の情報をもとに回答します。HP の案内の充実・構造化データ・ポータルへの掲載が AI に紹介される近道です。',
+      talk: isNameQ(q) ? 'AI に医院名で聞いても情報が出ません。AI に医院が認識されていない状態です。' : `AI に「${q}」と聞いても名前が出ません。` }));
+    list.push({ id: 'aio_comp', cat: 'aio', ord: 1, label: 'AI の回答に出た比較医院', products: prodsOf('aio_comp'),
+      fix: '比較対象の医院は AI の回答に出ています。AI が参照しているサイトへの掲載と、HP の情報の充実で差を詰められます。', talk: 'AI の回答に競合が出ています：{v}（{d}）。' });
+    list.push({ id: 'aio_src_self', cat: 'aio', ord: 1, label: 'AI が自院 HP を根拠にしたか', products: ['hp'],
+      fix: 'AI が自院 HP を参照していません。診療内容・料金・よくある質問を文章で詳しく載せると、根拠として使われやすくなります。', talk: 'AI は回答の根拠に自院 HP を使っていません（{v}）。HP の情報量が足りていません。' });
+    list.push({ id: 'aio_src_portal', cat: 'aio', ord: 1, label: 'AI が根拠にしたサイト', products: ['mdoc'],
+      fix: 'AI が回答の根拠にしているサイトに医院情報を載せると、AI に紹介されやすくなります。', talk: 'AI が根拠にしているサイトに未掲載です：{v}。' });
+    list.push({ id: 'aio_portal', cat: 'aio', ord: 2, label: '医療ポータルへの掲載数', products: ['mdoc'],
+      fix: 'AI は医療ポータルの情報も参照します。主要なポータルに正しい情報を載せましょう。', talk: 'ポータル掲載が {v}。AI が参照できる外部の情報源が少ない状態です。' });
+    list.forEach((c, n) => { c._n = n; if (c.ord == null) c.ord = c.cat === 'aio' ? 2 : 1; });
+    list.sort((x, y) => x.ord - y.ord || x._n - y._n);
     return list;
   }
   const isFocus = ch => ch.products.some(p => state.focus.includes(p));
@@ -1489,7 +1579,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
   }
   function load(st) {
     state = st; if (!state.opts) state.opts = freshOpts();
-    if (!state.vis) state.vis = {}; if (!state.ringVis) state.ringVis = {}; if (!state.kw) state.kw = []; if (!state.aioAuto) state.aioAuto = {};
+    if (!state.vis) state.vis = {}; if (!state.ringVis) state.ringVis = {}; if (!state.kw) state.kw = []; if (!state.aioAuto) state.aioAuto = {}; Object.values(state.aioAuto).forEach(a => { if (a) { a.src = a.src || []; a.comps = a.comps || []; } });
     initVis(); fillInput(formView(state.input)); showForm(false); renderFocusChips(); renderAll(); showTab('pick');
     $('#doneNote').textContent = new Date(state.createdAt).toLocaleString('ja-JP') + ' の診断';
     $('#workspace').hidden = false; logEl.hidden = true;
@@ -1541,7 +1631,8 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
       ${checks.filter(c => !c.info).map(c => `<tr><td>${esc(WD.CATEGORIES.find(x => x.id === c.cat).short)}｜${esc(c.label)}</td>${prods.map(p => `<td class="c"><input type="checkbox" data-map="${esc(c.id)}" value="${esc(p.id)}" ${c.products.includes(p.id) ? 'checked' : ''}></td>`).join('')}</tr>`).join('')}</table></div>
       <h4>医療ポータル（1 行に「名前,ドメイン」）</h4>
       <textarea id="sPortals" rows="6">${esc(S.portals.map(p => `${p.name},${p.domain}`).join('\n'))}</textarea>
-      <label>AI への質問のひな形（{area} {kw} {name} が置き換わります）<input id="sAio" value="${esc(S.aioTemplate)}"></label>
+      <label>AI への質問：キーワードごと（{area} {kw} が置き換わります）<input id="sAio" value="${esc(S.aioTemplate)}"></label>
+      <label>AI への質問：追加（1 行に 1 問。{area} {base} {name} {symptom} が置き換わります。{base} は「歯医者」など）<textarea id="sAioExtra" rows="6">${esc((S.aioExtra || []).join('\n'))}</textarea></label>
       <p><button type="button" class="small ghost" id="sReset">設定を初期状態に戻す</button></p>`;
   }
   $('#setBtn').addEventListener('click', () => { renderSettings(); $('#setDlg').showModal();
@@ -1559,6 +1650,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     S.productMap = map;
     S.portals = $('#sPortals').value.split('\n').map(l => l.split(/[,，\t]/).map(s => s.trim())).filter(x => x[0]).map(([name, domain]) => ({ name, domain: domain || '' }));
     S.aioTemplate = $('#sAio').value || WD.AIO_TEMPLATE;
+    S.aioExtra = $('#sAioExtra').value.split('\n').map(x => x.trim()).filter(Boolean);
   }
   $('#setSave').addEventListener('click', () => {
     readSettingsForm(); saveSettings(); $('#setDlg').close(); renderFocusChips();

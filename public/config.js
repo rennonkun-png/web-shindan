@@ -26,6 +26,7 @@ WD.DEFAULT_PRODUCTS = [
 WD.DEFAULT_PORTALS = [
   { name: 'Medical DOC', domain: 'medicaldoc.jp' },
   { name: 'EPARK', domain: 'epark.jp' },
+  { name: 'EPARK歯科', domain: 'haisha-yoyaku.jp' },
   { name: 'Caloo', domain: 'caloo.jp' },
   { name: '病院なび', domain: 'byoinnavi.jp' },
   { name: 'ドクターズ・ファイル', domain: 'doctorsfile.jp' },
@@ -85,7 +86,7 @@ WD.CATEGORIES = [
   { id: 'invest', label: '制作・外部サービス', short: '制作' },
   { id: 'meo', label: 'MEO（Google マップの評判）', short: 'MEO' },
   { id: 'citation', label: 'サイテーション（医療ポータルへの掲載）', short: 'ポータル' },
-  { id: 'aio', label: 'AIO（AI の回答に出るか）', short: 'AIO' }
+  { id: 'aio', label: 'AIO（AI の回答に出るか・AI に伝わる土台）', short: 'AIO' }
 ];
 
 // 上部のスコア
@@ -108,3 +109,14 @@ WD.TERMS = {
 WD.NOT_CLINIC = ['epark', 'medicaldoc', 'medee', 'caloo', 'byoinnavi', 'doctorsfile', 'qlife', 'shika-town', 'haisha-yoyaku', '4618', 'ha-channel', 'google.', 'yahoo.', 'wikipedia', 'facebook', 'instagram', 'youtube', 'twitter', 'x.com', 'tiktok', 'line.me', 'hotpepper', 'navitime', 'ekiten', 'itp.ne.jp', 'mapion', 'jobmedley', 'indeed', 'guppy', '.lg.jp', '.go.jp', 'rakuten', 'amazon', 'note.com', 'ameblo', 'prtimes', 'minkou', 'hospita', 'scuel', 'fdoc', 'clinicfor', 'mamari', 'kireilign', 'implant-net', 'kyousei-shika', 'docodoco', 'dental-book', 'haisha-guide', 'denternet', 'shikaosusume', 'byoin', 'kakaku', 'ishachoku', 'medicalnote', 'ubie', 'medley', 'jda.or.jp', 'dental.or.jp', 'med.or.jp'];
 
 WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてください。';
+
+// AI への追加の質問（設定画面で変更できます）。{area} {base} {name} {symptom} が置き換わります
+WD.AIO_EXTRA = [
+  '{area}で{symptom}ときに、すぐ診てもらえる{base}はありますか？',
+  '{area}で土日も診療している{base}を教えてください。',
+  '{area}で子ども連れでも通いやすい{base}はありますか？',
+  '{area}で口コミの評判が良い{base}はどこですか？',
+  '{area}の「{name}」はどんな医院ですか？特徴や評判を教えてください。'
+];
+// AI の巡回プログラム（robots.txt で拒否していないかを見ます）
+WD.AI_BOTS = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'Google-Extended', 'CCBot', 'Bingbot', 'Googlebot'];

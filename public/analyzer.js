@@ -270,7 +270,7 @@
       services: detectServices(extBlob + ' ' + htmlBlob.slice(0, 400000)),
       terms: countTerms(okPages),
       phones: extractPhones(allText, allLinks),
-      latestText, latestSitemap: sitemap && sitemap.lastmod, sitemap, robotsOk: robots.ok && !/<html/i.test(robots.html || ''), psi
+      latestText, latestSitemap: sitemap && sitemap.lastmod, sitemap, robotsOk: robots.ok && !/<html/i.test(robots.html || ''), robotsTxt: robots.ok && !/<html/i.test(robots.html || '') ? robots.html : '', psi
     };
   };
 
@@ -458,6 +458,38 @@
       run: c => { const foot = topDoc(c).querySelector('footer'); const t = (foot ? foot.textContent : c.top.text.slice(-1500)).replace(/\s+/g, ' '); const m = /(?:制作|製作|Produced by|Designed by|Created by|Powered by|Web\s?Design(?:ed)? by|ホームページ制作)\s*[:：]?\s*([^\s|｜/]{2,30})/i.exec(t); const credit = m ? m[1] : ''; const ext = foot ? [...foot.querySelectorAll('a[href^="http"]')].map(a => { try { return new URL(a.href).hostname; } catch { return ''; } }).filter(h => h && !sameSite(h, c.host) && !/google|facebook|instagram|line|twitter|x\.com|youtube|tiktok/.test(h)) : []; return credit || ext.length ? R('info', credit || ext[0], ext.slice(0, 3).join(' ')) : R('info', '表記なし'); } },
     { id: 'services', cat: 'invest', label: 'お金をかけている外部サービス', products: [], info: true,
       run: c => { const s = c.services; const list = ['reserve', 'monshin', 'chat', 'line', 'heatmap'].flatMap(k => s[k].map(x => `${WD.SERVICES[k].label}:${x}`)); return R('info', list.length ? `${list.length} 件` : 'なし', list.join('・')); } },
+
+    // AIO：AI に伝わる土台（自動）
+    { id: 'ai_bots', cat: 'aio', label: 'AI・検索エンジンの巡回を拒否していないか', products: ['hp'],
+      fix: 'robots.txt で AI や検索エンジンの巡回を拒否していると、AI の回答や検索結果に出にくくなります。設定を見直しましょう。',
+      talk: 'HP が {v}。AI や検索に情報が届かない設定になっています。',
+      run: c => { const t = c.robotsTxt || ''; if (!t) return R('good', '拒否していない', 'robots.txt なし、または制限なし');
+        const blocked = []; let uas = [], inRules = false;
+        t.split(/\r?\n/).forEach(l => { const m = /^\s*([A-Za-z-]+)\s*:\s*(.*?)\s*(#.*)?$/.exec(l); if (!m) return; const k = m[1].toLowerCase(), v = m[2];
+          if (k === 'user-agent') { if (inRules) { uas = []; inRules = false; } uas.push(v.toLowerCase()); }
+          else if (k === 'disallow' || k === 'allow') { inRules = true; if (k === 'disallow' && v === '/') uas.forEach(u => blocked.push(u)); } });
+        if (blocked.includes('*')) return R('bad', 'すべての巡回を拒否', 'robots.txt で全体を Disallow にしています');
+        const hit = WD.AI_BOTS.filter(b => blocked.includes(b.toLowerCase()));
+        return hit.length ? R(hit.some(b => /Googlebot|Bingbot/.test(b)) ? 'bad' : 'warn', `${hit.length} 種類を拒否`, hit.join(', ')) : R('good', '拒否していない'); } },
+    { id: 'ai_entity', cat: 'aio', label: '医院の基本情報が文章で書かれているか', products: ['hp'],
+      fix: '医院名・住所・電話番号・診療時間を、画像ではなく文字で載せましょう。AI は画像の中の文字を読み取れないことがあります。',
+      talk: '基本情報のうち文字で読めるのは {v}。画像で載せていて AI に伝わっていない可能性があります。',
+      run: (c, i) => { const t = c.allText; const nm = (i.name || '').replace(/\s|　/g, ''); const items = [['医院名', nm ? t.replace(/\s|　/g, '').includes(nm) : null], ['住所', /〒?\s*\d{3}[-‐－]\d{4}|[都道府県市区町村].{1,12}\d+(丁目|[-‐－]\d+)/.test(t)], ['電話番号', c.phones.length > 0], ['診療時間', /(診療|受付)時間/.test(t) && /\d{1,2}[:：時]\d{0,2}/.test(t)]].filter(x => x[1] !== null);
+        const ok = items.filter(x => x[1]); const ng = items.filter(x => !x[1]).map(x => x[0]);
+        return R(ng.length === 0 ? 'good' : ng.length === 1 ? 'warn' : 'bad', `${ok.length} / ${items.length} 項目`, ng.length ? '文字で見つからない：' + ng.join('・') : ''); } },
+    { id: 'ai_faq', cat: 'aio', label: '質問と答えの形の情報（よくある質問）', products: ['hp', 'nomoca_ai'],
+      fix: '患者さんがよく聞くことを「質問と答え」の形で載せると、AI が回答に引用しやすくなります。',
+      talk: '質問と答えの形の情報が{v}。AI が引用できる材料が少ない状態です。',
+      run: c => { const schema = /"@type"\s*:\s*"FAQPage"/i.test(c.htmlBlob); const page = !!c.keyMap.faq; const text = /よくある(ご)?質問|Q\s?&\s?A|ＦＡＱ|FAQ/i.test(c.allText);
+        return schema ? R('good', 'あり（構造化データつき）') : page ? R('good', 'ページあり') : text ? R('warn', '記載のみ') : R('bad', '見つからず'); } },
+    { id: 'ai_author', cat: 'aio', label: '誰が診るかの情報（院長の経歴・資格）', products: ['mdoc', 'hp'],
+      fix: 'AI は信頼できる情報源を優先します。院長の経歴・資格・所属学会を文字で載せましょう。',
+      talk: '院長の経歴・資格が{v}。AI にとって信頼できる医院と判断する材料が足りません。',
+      run: (c, i, m) => { const r = WD.CHECKS.find(x => x.id === 'doctor').run(c, i, m); return R(r.s, r.v, r.d); } },
+    { id: 'ai_schema', cat: 'aio', label: 'AI・検索エンジン向けの構造化データ（医療機関）', products: ['hp', 'mdoc'],
+      fix: '医療機関であること・住所・診療時間を構造化データで伝えると、AI が医院を正しく認識しやすくなります。',
+      talk: '構造化データ（医療機関）が{v}。AI が医院を正しく認識しにくい状態です。',
+      run: (c, i, m) => { const r = WD.CHECKS.find(x => x.id === 'schema').run(c, i, m); return R(r.s, r.v, r.d); } },
 
     // MEO（手入力）
     { id: 'meo_rating', cat: 'meo', manual: true, label: 'Google マップの評価', products: ['meo'],
