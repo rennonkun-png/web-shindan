@@ -5,193 +5,201 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>医院WEB診断</title>
 <style>
-:root{--ink:#1c2733;--sub:#5d6b7a;--line:#e1e7ee;--bg:#f2f5f9;--blue:#1f6fb2;--blue-l:#e8f1f9;
-  --good:#1e7a34;--good-l:#e3f4e7;--warn:#9a5b00;--warn-l:#fff1d6;--bad:#c02626;--bad-l:#fde6e6;--na:#6b7785;--na-l:#eceff3}
+:root{--main:#da0048;--main-d:#b0003a;--ink:#2b3138;--body:#3e4650;--sub:#6c7682;--line:#d9d6d3;--line-l:#ebe8e5;--bg:#f2eeeb;--panel:#fff;--head:#3e4650}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
-a{color:var(--blue)}
+body{margin:0;background:var(--bg);color:var(--body);font:16px/1.7 "Helvetica Neue",Helvetica,"Hiragino Sans","Hiragino Kaku Gothic ProN",Arial,"Yu Gothic",Meiryo,sans-serif}
+a{color:var(--main-d)}
 h1,h2,h3,h4,p{margin:0}
 [hidden]{display:none!important}
-button,.btn{font:inherit;border:0;border-radius:6px;background:var(--blue);color:#fff;padding:9px 18px;cursor:pointer;font-weight:600;text-decoration:none;display:inline-block;line-height:1.4}
+button,.btn{font:inherit;border:1px solid var(--main);border-radius:2px;background:var(--main);color:#fff;padding:10px 26px;cursor:pointer;font-weight:700;text-decoration:none;display:inline-block;line-height:1.4}
+button:hover{background:var(--main-d);border-color:var(--main-d)}
 button:disabled{opacity:.5;cursor:wait}
-button.ghost,.btn{background:#fff;color:var(--blue);border:1px solid #c5d6e6;font-weight:500;padding:6px 12px;font-size:13px}
-button.link{background:none;color:var(--blue);padding:2px 6px;font-size:13px;font-weight:500}
-button.small{padding:4px 10px;font-size:12px}
-input,select,textarea{font:inherit;border:1px solid #cbd5df;border-radius:6px;padding:9px 11px;width:100%;background:#fff;color:var(--ink)}
-input:focus,select:focus,textarea:focus{outline:2px solid #9cc3e4;border-color:var(--blue)}
-label{display:block;font-size:13px;color:var(--sub)}
-label>input,label>select,label>textarea{margin-top:4px;font-size:15px}
-.hint{font-size:13px;color:var(--sub)}
-.lead{color:var(--sub);font-size:14px;margin-bottom:14px}
-.empty{background:#fff;border:1px dashed #c5d0db;border-radius:8px;padding:28px;text-align:center;color:var(--sub)}
+button.ghost,.btn{background:#fff;color:var(--body);border:1px solid #b9b5b1;font-weight:500;padding:7px 16px;font-size:15px}
+button.ghost:hover,.btn:hover{background:#f7f5f3;border-color:var(--body)}
+button.link{background:none;border:0;color:var(--main-d);padding:2px 8px;font-size:14px;font-weight:500;text-decoration:underline}
+button.small{padding:5px 12px;font-size:14px}
+input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{font:inherit;border:1px solid #b9b5b1;border-radius:2px;padding:9px 12px;width:100%;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--main);outline-offset:-1px}
+input[type=checkbox]{accent-color:var(--main)}
+.ck{width:20px;height:20px;margin:3px 0 0;cursor:pointer;flex:none}
+label{display:block;font-size:14px;color:var(--body);font-weight:700}
+label>input,label>select,label>textarea{margin-top:5px;font-size:16px;font-weight:400}
+.hint{font-size:14px;color:var(--sub)}
+.lead{font-size:15px;margin-bottom:16px}
+.empty{background:#fff;border:1px solid var(--line);padding:32px;text-align:center}
 .sp{flex:1}
-header.top{display:flex;align-items:center;gap:10px;padding:12px 24px;background:#fff;border-bottom:1px solid var(--line)}
-header.top h1{font-size:18px;color:var(--blue)}
-main{max-width:1040px;margin:0 auto;padding:20px 16px 60px}
-.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:14px}
-.card>header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.card h3{font-size:16px}
-.card h4{font-size:13px;color:var(--sub);margin-bottom:8px}
-.cnt{font-size:13px;color:var(--sub)}
+header.top{display:flex;align-items:center;gap:12px;padding:14px 32px;background:#fff;border-top:4px solid var(--main);border-bottom:1px solid var(--line)}
+header.top h1{font-size:20px;color:var(--ink);letter-spacing:.04em}
+header.top h1 span{color:var(--main);font-weight:800;margin-right:14px;letter-spacing:.06em}
+main{max-width:1520px;margin:0 auto;padding:24px 32px 80px}
+.card{background:var(--panel);border:1px solid var(--line);padding:22px 26px;margin-bottom:18px}
+.card>header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px;padding-bottom:10px;border-bottom:2px solid var(--head)}
+.card h3{font-size:18px;color:var(--ink)}
+.card h4{font-size:15px;color:var(--ink);margin-bottom:8px}
+.cnt{font-size:14px;color:var(--sub)}
 /* 入力 */
-#form>*+*{margin-top:14px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#form{display:grid;grid-template-columns:1fr 1fr;gap:18px 28px}
+#form .full{grid-column:1/-1}
 .focusbox{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-weight:400}
 .chip input{position:absolute;opacity:0;width:0}
-.chip span{display:inline-block;padding:7px 14px;border:1px solid #cbd5df;border-radius:22px;background:#fff;color:var(--ink);font-size:14px;cursor:pointer}
-.chip input:checked+span{background:#fff1d6;border-color:#e0a100;color:#6b4200;font-weight:700}
-.chip input:focus-visible+span{outline:2px solid #9cc3e4}
-.inline{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--ink)}
-.inline input{width:auto}
-.field-t{font-size:13px;color:var(--sub);margin-bottom:6px}
-#summary{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-#sumText{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline;flex:1}
-#sumText b{font-size:17px}
-#sumText span{font-size:13px;color:var(--sub)}
-#log{white-space:pre-wrap;font-size:13px;background:#12283a;color:#dbe9f4;border-radius:8px;padding:12px 16px;margin-bottom:14px}
+.chip span{display:inline-block;padding:8px 16px;border:1px solid #b9b5b1;border-radius:2px;background:#fff;color:var(--body);font-size:15px;cursor:pointer}
+.chip input:checked+span{background:var(--main);border-color:var(--main);color:#fff;font-weight:700}
+.chip input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.inline{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:400}
+.inline input{width:18px;height:18px}
+.field-t{font-size:14px;font-weight:700;margin-bottom:6px}
+#summary{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 26px}
+#sumText{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;flex:1}
+#sumText b{font-size:20px;color:var(--ink)}
+#sumText span{font-size:14px;color:var(--sub)}
+#doneNote{font-size:13px;color:var(--sub)}
+#log{white-space:pre-wrap;font-size:14px;background:var(--head);color:#fff;padding:14px 18px;margin-bottom:18px}
 /* タブ */
-.tabs{display:flex;gap:4px;align-items:center;border-bottom:2px solid var(--line);margin:18px 0 18px;position:sticky;top:0;background:var(--bg);z-index:5;padding-top:8px}
-.tabs [data-tab]{background:none;color:var(--sub);border-radius:8px 8px 0 0;padding:10px 18px;font-weight:600;border-bottom:3px solid transparent;margin-bottom:-2px}
-.tabs [data-tab].on{color:var(--blue);border-bottom-color:var(--blue);background:#fff}
-.tabs [data-tab] small{font-weight:500;color:var(--sub);margin-left:6px}
-#doneNote{font-size:12px;color:var(--sub)}
-/* スイッチ */
-.sw{display:inline-block;position:relative;width:40px;height:22px;flex:none;vertical-align:middle}
-.sw input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
-.sw i{position:absolute;inset:0;background:#c3ccd6;border-radius:22px;transition:.15s}
-.sw i::after{content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;background:#fff;border-radius:50%;transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
-.sw input:checked+i{background:var(--blue)}
-.sw input:checked+i::after{left:20px}
-.sw input:focus-visible+i{outline:2px solid #9cc3e4;outline-offset:2px}
-/* ラベル */
-.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:20px;padding:2px 10px;white-space:nowrap;line-height:1.6}
-.pill.good{background:var(--good-l);color:var(--good)}.pill.warn{background:var(--warn-l);color:var(--warn)}
-.pill.bad{background:var(--bad-l);color:var(--bad)}.pill.na,.pill.info{background:var(--na-l);color:var(--na)}
-.fmark{font-style:normal;font-size:11px;font-weight:700;background:#e0a100;color:#fff;border-radius:4px;padding:1px 6px;margin-left:8px;vertical-align:1px}
-/* ① 項目を選ぶ */
-.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.tabs{display:flex;gap:0;align-items:flex-end;border-bottom:2px solid var(--head);margin:22px 0 22px;position:sticky;top:0;background:var(--bg);z-index:5;padding-top:10px}
+.tabs [data-tab]{background:#e4dfdb;color:var(--body);border:1px solid var(--line);border-bottom:0;border-radius:0;padding:11px 30px;font-weight:700;font-size:16px;margin-right:4px}
+.tabs [data-tab]:hover{background:#fff}
+.tabs [data-tab].on{background:var(--head);border-color:var(--head);color:#fff}
+.tabs [data-tab] small{font-weight:400;margin-left:8px;font-size:13px}
+.tabs #print{margin-bottom:8px}
+/* 判定 */
+.st{display:inline-flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:var(--body);white-space:nowrap}
+.st b{font-size:20px;line-height:1;width:22px;text-align:center}
+.st.bad{color:var(--main)}
+.st.na{color:#9a9692;font-weight:400}
+.fmark{font-style:normal;text-decoration:none;display:inline-block;line-height:1.5;font-size:12px;font-weight:700;border:1px solid var(--main);color:var(--main);padding:0 6px;margin-left:8px;vertical-align:1px;white-space:nowrap}
+/* 項目の選択 */
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);padding:12px 18px;margin-bottom:18px}
 .toolbar .grp{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-.toolbar .tl{font-size:13px;color:var(--sub);margin-right:2px}
-.fbtn{background:#fff;color:var(--ink);border:1px solid #cbd5df;font-weight:500;padding:5px 12px;font-size:13px;border-radius:20px}
-.fbtn b{margin-left:6px;font-size:12px;color:var(--sub)}
-.fbtn.on{background:var(--blue);border-color:var(--blue);color:#fff}.fbtn.on b{color:#dbe9f4}
-.pcat{padding:14px 20px 6px}
+.toolbar .tl{font-size:14px;font-weight:700;margin-right:4px}
+.fbtn{background:#fff;color:var(--body);border:1px solid #b9b5b1;font-weight:500;padding:6px 14px;font-size:15px}
+.fbtn:hover{background:#f7f5f3}
+.fbtn b{margin-left:8px;font-size:13px;font-weight:400;color:var(--sub)}
+.fbtn.on,.fbtn.on:hover{background:var(--head);border-color:var(--head);color:#fff}.fbtn.on b{color:#d6dade}
+.pcols{column-count:2;column-gap:20px}
+.pcat{break-inside:avoid;padding:18px 22px 8px}
 .pcat .bulk{margin-left:auto}
-.prow{display:grid;grid-template-columns:40px minmax(0,1.1fr) 84px minmax(0,1.3fr);gap:14px;align-items:start;padding:11px 0;border-top:1px solid var(--line);cursor:pointer;color:var(--ink);font-size:15px}
-.prow:hover{background:#f7fafd}
-.prow .pl{font-weight:600}
-.pv{font-size:14px;overflow-wrap:anywhere}
-.pv small{display:block;font-size:12px;color:var(--sub);line-height:1.5;margin-top:2px}
-.prow.off .pl,.prow.off .pv{color:#a3adb8}
-.prow.off .pill{opacity:.45}
-.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
-.line{display:flex;align-items:center;gap:10px;color:var(--ink);font-size:14px;padding:5px 0}
-.swl{margin-left:10px;font-size:14px}
-.parts .sub{margin:8px 0 0 12px;padding-left:14px;border-left:2px solid var(--line)}
-/* ② 手入力 */
-.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-.mrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
-.mrow .mn{font-weight:600;min-width:170px}
+.prow{display:grid;grid-template-columns:20px minmax(0,1fr) 104px minmax(0,1fr);gap:14px;align-items:start;padding:11px 4px;border-bottom:1px solid var(--line-l);cursor:pointer;font-size:16px;font-weight:400}
+.pcat .prow:last-child{border-bottom:0}
+.prow:hover{background:#faf8f6}
+.prow .pl{font-weight:700;color:var(--ink)}
+.pv{font-size:15px;overflow-wrap:anywhere}
+.pv small{display:block;font-size:13px;color:var(--sub);line-height:1.55;margin-top:2px}
+.prow.off .pl,.prow.off .pv,.prow.off .st,.prow.off .pv small{color:#aaa6a2;font-weight:400}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.line{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:400;padding:5px 0;cursor:pointer}
+.line .ck{margin:0}
+.line .num{margin-left:auto;font-weight:700;color:var(--ink)}
+.parts .sub{margin:6px 0 0 9px;padding-left:20px;border-left:2px solid var(--line)}
+/* 手入力 */
+#tab-manual{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}
+#tab-manual .lead,#tab-manual .wide{grid-column:1/-1}
+.mgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 20px}
+.mrow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line-l)}
+.mrow .mn{font-weight:700;min-width:190px;color:var(--ink)}
 .mrow .pv{flex:1;min-width:0}
-.mrow{flex-wrap:nowrap}
-#tab-manual .mrow{flex-wrap:wrap}
 .mrow .seg{margin-left:auto}
-.seg{display:inline-flex;border:1px solid #cbd5df;border-radius:6px;overflow:hidden}
-.seg label{font-size:13px}
+.seg{display:inline-flex;border:1px solid #b9b5b1}
+.seg label{font-size:15px;font-weight:400}
 .seg input{position:absolute;opacity:0;width:0}
-.seg span{display:block;padding:6px 14px;cursor:pointer;color:var(--ink);background:#fff;border-left:1px solid #cbd5df}
+.seg span{display:block;padding:7px 16px;cursor:pointer;background:#fff;border-left:1px solid #b9b5b1}
 .seg label:first-child span{border-left:0}
-.seg input:checked+span{background:var(--na-l);font-weight:700}
-.seg input:checked+span.g{background:var(--good-l);color:var(--good)}
-.seg input:checked+span.b{background:var(--bad-l);color:var(--bad)}
-.seg input:focus-visible+span{outline:2px solid #9cc3e4;outline-offset:-2px}
-.aioq{padding:12px 0 2px;border-top:1px solid var(--line)}
-.aioq .mrow{border-top:0}
-/* ③ 営業メモ */
-.memo-p{border-left:5px solid #e0a100}
-.memo-p .cnt{margin-left:auto}
-.pitch{font-size:14px;color:#6b4200;background:#fff8e8;border-radius:6px;padding:8px 12px;margin-bottom:6px}
+.seg input:checked+span{background:#e4dfdb;font-weight:700}
+.seg input:checked+span.g{background:var(--head);color:#fff}
+.seg input:checked+span.b{background:var(--main);color:#fff}
+.seg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:-2px}
+.aioq{padding:14px 0 4px;border-bottom:1px solid var(--line-l)}
+.aioq .mrow{border-bottom:0;flex-wrap:wrap}
+#aioAdd{margin-top:14px}
+/* 営業メモ */
+.memo-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}
+.memo-p>header{border-bottom-color:var(--main)}
+.memo-p .cnt{margin-left:auto;color:var(--body);font-weight:700}
+.pitch{font-size:15px;color:var(--ink);padding:2px 0 10px;border-bottom:1px solid var(--line)}
 .memo-p ul{list-style:none;margin:0;padding:0}
-.memo-p li{display:grid;grid-template-columns:84px 1fr;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
-/* ④ レポート */
-.rbar{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-#report{background:#fff;border:1px solid var(--line);border-radius:4px;padding:36px 44px;box-shadow:0 2px 10px rgba(20,40,60,.06)}
-.rhead{display:flex;align-items:baseline;gap:12px;border-bottom:3px solid var(--blue);padding-bottom:10px;margin-bottom:22px}
-.brand{font-weight:800;font-size:20px;letter-spacing:.03em}
-.rtitle{font-size:13px;color:var(--blue);font-weight:700}
-.rdate{margin-left:auto;font-size:13px;color:var(--sub)}
-#report h2{font-size:24px}
-.meta{font-size:13px;color:var(--sub);margin-top:6px}
-.rtop{display:flex;align-items:center;justify-content:center;gap:28px;flex-wrap:wrap;background:#f6f9fc;border-radius:10px;padding:20px;margin-top:22px}
-.rings{display:flex;flex-wrap:wrap;justify-content:center;gap:22px}
-.rg{width:120px;text-align:center}
-.rw{position:relative;width:88px;height:88px;margin:0 auto}
-.ring{width:88px;height:88px;display:block}
-.ring circle{fill:none;stroke-width:6}
-.ring .bg{stroke:#dde4eb}
-.ring.good .fg{stroke:var(--good)}.ring.warn .fg{stroke:#d18a00}.ring.bad .fg{stroke:var(--bad)}.ring.na .fg{stroke:#9aa5b1}
-.rvv{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15}
-.rvv b{font-size:20px}.rvv small{font-size:10px;color:var(--sub)}
-.rgl{font-size:13px;font-weight:700;margin:6px 0 4px}
-.rc{font-size:11px;color:var(--sub);margin-top:4px}
-.radarwrap{width:320px;text-align:center}
+.memo-p li{display:grid;grid-template-columns:104px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--line-l);font-size:16px;color:var(--ink)}
+.memo-p li:last-child{border-bottom:0}
+/* レポート */
+.rbar{margin-bottom:12px}
+#report{background:#fff;border:1px solid var(--line);padding:44px 52px 40px}
+.rhead{display:flex;align-items:baseline;gap:16px;border-bottom:3px solid var(--main);padding-bottom:12px;margin-bottom:26px}
+.brand{font-weight:800;font-size:24px;letter-spacing:.06em;color:var(--main)}
+.rtitle{font-size:16px;color:var(--ink);font-weight:700;letter-spacing:.08em}
+.rdate{margin-left:auto;font-size:15px}
+#report h2{font-size:28px;color:var(--ink);letter-spacing:.02em}
+.meta{font-size:15px;margin-top:8px}
+.rtop{display:flex;align-items:stretch;gap:32px;margin-top:26px}
+.tiles{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--line);border-right:0;align-self:center}
+.tile{border-right:1px solid var(--line);padding:16px 18px;text-align:center}
+.tile .tl{font-size:15px;font-weight:700;color:var(--ink);border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:10px}
+.tile .tn{font-size:40px;font-weight:700;color:var(--ink);line-height:1.2;font-feature-settings:"tnum"}
+.tile.bad .tn{color:var(--main)}
+.tile .tn small{display:block;font-size:13px;font-weight:400;color:var(--sub);margin-top:2px;min-height:20px}
+.tile .tj{margin-top:6px}
+.tile .tc{font-size:13px;color:var(--sub);margin-top:4px}
+.radarwrap{width:360px;flex:none;text-align:center}
 .radar{width:100%}
-.radar .grid{fill:none;stroke:#d5dde6}
-.radar .self{fill:rgba(31,111,178,.2);stroke:var(--blue);stroke-width:2}
-.radar .cmp{fill:none;stroke:#6b7785;stroke-dasharray:4 3;stroke-width:1.5}
-.radar text{font-size:11px;fill:var(--sub)}.radar .v{fill:var(--blue);font-weight:700}
-.legend{font-size:12px;color:var(--sub)}
-.legend span{display:inline-block;width:20px;height:0;vertical-align:middle;margin:0 4px 0 10px}
-.legend .ls{border-top:2px solid var(--blue)}.legend .lc{border-top:2px dashed #6b7785}
-section.cat{margin-top:30px}
-section.cat h3{font-size:17px;padding:0 0 8px;border-bottom:2px solid var(--ink)}
-.rrow{display:grid;grid-template-columns:minmax(0,1fr) 84px minmax(0,1.15fr);gap:6px 18px;padding:13px 0;border-bottom:1px solid var(--line);align-items:start}
-.rrow .rl{font-weight:700;font-size:15px}
-.rrow .rv{font-size:15px;overflow-wrap:anywhere}
-.rrow .rx{grid-column:1/-1}
-.rd,.cmpl{font-size:13px;color:var(--sub)}
-.cmpl{color:var(--blue)}
-.fix{font-size:14px;background:#fff8e8;border-left:4px solid #e6b54a;border-radius:0 4px 4px 0;padding:7px 12px;margin-top:6px;color:#4d3900}
-.prod{font-size:13px;color:#6b4200;margin-top:4px;font-weight:600}
-.fixes .fx{padding:12px 0;border-bottom:1px solid var(--line)}
-.fixes .fx p{font-size:14px;color:var(--sub);margin-top:2px}
-.foot{font-size:12px;color:var(--sub);margin-top:30px;line-height:1.7}
+.radar .grid{fill:none;stroke:#cfcac6}
+.radar .self{fill:rgba(218,0,72,.12);stroke:var(--main);stroke-width:2}
+.radar .cmp{fill:none;stroke:var(--body);stroke-dasharray:4 3;stroke-width:1.5}
+.radar text{font-size:12px;fill:var(--body)}.radar .v{fill:var(--ink);font-weight:700}
+.legend{font-size:13px}
+.legend span{display:inline-block;width:22px;height:0;vertical-align:middle;margin:0 5px 0 12px}
+.legend .ls{border-top:2px solid var(--main)}.legend .lc{border-top:2px dashed var(--body)}
+section.cat{margin-top:36px}
+section.cat h3{font-size:20px;color:var(--ink);padding-left:12px;border-left:6px solid var(--main);line-height:1.3;margin-bottom:10px}
+table.rt{width:100%;border-collapse:collapse;table-layout:fixed;font-size:16px}
+.rt thead th{background:var(--head);color:#fff;font-weight:700;font-size:14px;text-align:left;padding:7px 14px;letter-spacing:.06em}
+.rt thead th:nth-child(1){width:24%}.rt thead th:nth-child(2){width:124px}.rt thead th:nth-child(3){width:27%}
+.rt td,.rt tbody th{border-bottom:1px solid var(--line);padding:13px 14px;vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.rt tbody th{font-weight:700;color:var(--ink);background:#faf8f6}
+.rt .c-v{color:var(--ink)}
+.rt .c-v small{display:block;font-size:14px;color:var(--sub);margin-top:2px}
+.rt .c-x p{font-size:16px;color:var(--ink)}
+.rt .c-x p+p{margin-top:4px}
+.rt .c-x .cmpl{font-size:14px;color:var(--sub)}
+.rt .c-x .prod{font-size:14px;font-weight:700;color:var(--main-d)}
+.rt.fixes tbody th{width:26%}
+.foot{font-size:13px;color:var(--sub);margin-top:34px;line-height:1.8}
 /* ダイアログ */
-dialog{border:0;border-radius:10px;padding:0;width:min(1000px,96vw);max-height:92vh}
-dialog::backdrop{background:rgba(0,0,0,.4)}
-.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:3}
-.dlg-b{padding:18px 20px}
+dialog{border:1px solid var(--line);border-radius:0;padding:0;width:min(1100px,96vw);max-height:92vh;color:var(--body)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-bottom:2px solid var(--head);position:sticky;top:0;background:#fff;z-index:3;font-size:18px;color:var(--ink)}
+.dlg-b{padding:20px 22px}
 .dlg-b>*+*{margin-top:14px}
-.dlg-b h4{font-size:15px;margin-top:24px}
-.mtable{width:100%;border-collapse:collapse;font-size:13px}
-.mtable td,.mtable th{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
-.mtable input,.mtable textarea{padding:6px 8px;font-size:13px}
-.matrix{max-height:380px;overflow:auto;border:1px solid var(--line);border-radius:6px}
-.matrix th.vt{writing-mode:vertical-rl;font-size:12px;white-space:nowrap}
-.matrix td.c{text-align:center}.matrix input{width:auto}
+.dlg-b h4{font-size:16px;margin-top:26px;color:var(--ink)}
+.dlg-b .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.mtable{width:100%;border-collapse:collapse;font-size:14px}
+.mtable td,.mtable th{padding:7px;border-bottom:1px solid var(--line-l);text-align:left;vertical-align:middle}
+.mtable input:not([type=checkbox]),.mtable textarea{padding:6px 8px!important;font-size:14px}
+.matrix{max-height:400px;overflow:auto;border:1px solid var(--line)}
+.matrix th.vt{writing-mode:vertical-rl;font-size:13px;white-space:nowrap}
+.matrix td.c{text-align:center}.matrix input{width:17px;height:17px}
 .matrix tr:first-child th{position:sticky;top:0;background:#fff;z-index:1}
-.prods td:nth-child(3){width:90px}
+.prods td:nth-child(3){width:100px}
 #histList{list-style:none;padding:0;margin:0}
-#histList li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
-#histList button[data-load]{background:none;color:var(--blue);padding:0;text-decoration:underline;font-size:15px}
+#histList li{padding:11px 0;border-bottom:1px solid var(--line-l);display:flex;gap:12px;align-items:center}
+#histList button[data-load]{background:none;border:0;color:var(--main-d);padding:0;text-decoration:underline;font-size:16px;font-weight:500}
 #histList small{color:var(--sub);margin-left:auto}
-@media (max-width:760px){.grid2,.pgrid,.mgrid{grid-template-columns:1fr}.prow{grid-template-columns:40px 1fr 84px}.prow .pv{grid-column:2/-1}.rrow{grid-template-columns:1fr 84px}.rrow .rv{grid-column:1/-1}#report{padding:20px 16px}.mrow .seg{margin-left:0}}
+@media (max-width:1100px){.pcols{column-count:1}#tab-manual,.memo-cols,#form{grid-template-columns:1fr}.mgrid{grid-template-columns:1fr 1fr}.rtop{flex-direction:column;align-items:center}.tiles{width:100%}main{padding:16px}#report{padding:24px}}
 @media print{
-  @page{size:A4;margin:12mm}
-  body{background:#fff;font-size:11pt}
+  @page{size:A4 landscape;margin:10mm}
+  body{background:#fff;font-size:10.5pt}
   header.top,#formWrap,#log,.tabs,.rbar,.tabpane:not(#tab-report){display:none!important}
   #tab-report{display:block!important}
   main{padding:0;max-width:none}
-  #report{border:0;padding:0;box-shadow:none}
-  .rrow,.rtop,.fx{break-inside:avoid}
+  #report{border:0;padding:0}
+  table.rt{font-size:10.5pt}.rt .c-x p{font-size:10.5pt}
+  .rt tr,.rtop{break-inside:avoid}
   section.cat h3{break-after:avoid}
+  thead{display:table-header-group}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
 </head>
 <body>
 <header class="top">
-  <h1>医院WEB診断</h1><span class="sp"></span>
+  <h1><span>GENOVA</span>医院WEB診断</h1><span class="sp"></span>
   <button type="button" class="ghost" id="histBtn">履歴</button>
   <button type="button" class="ghost" id="setBtn">設定</button>
 </header>
@@ -201,23 +209,21 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <section class="card" id="form">
       <label>HP の URL<input id="url" placeholder="https://example-clinic.jp/"></label>
       <label>医院名（Google マップの表記に合わせる）<input id="name"></label>
-      <div class="grid2">
-        <label>エリア（例：札幌市東区）<input id="area"></label>
-        <label>診療科・キーワード（「、」区切りで 3 つまで）<input id="kw" placeholder="歯医者、ホワイトニング、予防歯科"></label>
-      </div>
-      <label>比較する医院の HP（任意。1 行に 1 院「医院名 URL」、最大 10 院）<textarea id="comps" rows="3"></textarea></label>
-      <div><div class="field-t">刺したい商材（選ぶと、その商材につながる所を多めのページまで調べます）</div><div class="focusbox"></div></div>
-      <label class="inline"><input type="checkbox" id="usePsi" checked> PageSpeed Insights で SEO・表示速度も測る（無料。1 院 30〜60 秒）</label>
-      <div><button type="button" id="run">診断する</button></div>
+      <label>エリア（例：札幌市東区）<input id="area"></label>
+      <label>診療科・キーワード（「、」区切りで 3 つまで）<input id="kw" placeholder="歯医者、ホワイトニング、予防歯科"></label>
+      <label class="full">比較する医院の HP（任意。1 行に 1 院「医院名 URL」、最大 10 院）<textarea id="comps" rows="3"></textarea></label>
+      <div class="full"><div class="field-t">刺したい商材（選ぶと、その商材につながる所を多めのページまで調べます）</div><div class="focusbox"></div></div>
+      <label class="inline full"><input type="checkbox" id="usePsi" checked> PageSpeed Insights で SEO・表示速度も測る（無料。1 院 30〜60 秒）</label>
+      <div class="full"><button type="button" id="run">診断する</button></div>
     </section>
   </div>
   <div id="log" hidden></div>
   <div id="workspace" hidden>
     <nav class="tabs">
-      <button type="button" data-tab="pick" class="on">① 項目を選ぶ<small id="pickCnt"></small></button>
-      <button type="button" data-tab="manual">② 手入力</button>
-      <button type="button" data-tab="memo">③ 営業メモ</button>
-      <button type="button" data-tab="report">④ レポート</button>
+      <button type="button" data-tab="pick" class="on">項目の選択<small id="pickCnt"></small></button>
+      <button type="button" data-tab="manual">手入力</button>
+      <button type="button" data-tab="memo">営業メモ</button>
+      <button type="button" data-tab="report">レポート</button>
       <span class="sp"></span>
       <button type="button" id="print">印刷・PDF</button>
     </nav>
@@ -225,7 +231,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <div class="tabpane" id="tab-manual" hidden></div>
     <div class="tabpane" id="tab-memo" hidden></div>
     <div class="tabpane" id="tab-report" hidden>
-      <div class="rbar"><span class="hint">お客様に渡す形です。載せる項目は「① 項目を選ぶ」で変えられます。</span></div>
+      <p class="rbar hint">お客様にお渡しする形です。載せる項目は「項目の選択」で変えられます。印刷は A4 横です。</p>
       <article id="report"></article>
     </div>
   </div>
@@ -806,6 +812,8 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
   };
   const ST = { good: '良好', warn: '一部対応', bad: '要改善', info: '参考', na: '—' };
   const SCORE = { good: 1, warn: 0.5, bad: 0 };
+  const MK = { good: '○', warn: '△', bad: '×' };
+  const stHtml = (s, text) => s in MK ? `<span class="st ${s}"><b>${MK[s]}</b>${esc(text || ST[s])}</span>` : `<span class="st na">${s === 'info' ? '参考' : esc(text || '－')}</span>`;
 
   // ── 設定 ─────────────────────────────────────────
   function defaults() {
@@ -996,13 +1004,13 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     $('#pickCnt').textContent = `${checks.filter(c => vis(c.id)).length} / ${checks.length}`;
     document.querySelectorAll('[data-cnt]').forEach(el => {
       const rows = checks.filter(c => c.cat === el.dataset.cnt);
-      el.textContent = `${rows.filter(c => vis(c.id)).length} / ${rows.length} 項目を載せる`;
+      el.textContent = `${rows.filter(c => vis(c.id)).length} / ${rows.length} 項目`;
     });
   }
 
   // ── ① 項目を選ぶ ─────────────────────────────────
   const FILTERS = [['all', 'すべて'], ['bad', '要改善'], ['warn', '一部対応'], ['good', '良好'], ['na', '未確認'], ['focus', '重点商材']];
-  const sw = (attr, on) => `<label class="sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
+  const sw = (attr, on) => `<input type="checkbox" class="ck" ${attr} ${on ? 'checked' : ''}>`;
   function renderPick() {
     const res = results(), checks = allChecks(), o = state.opts;
     const match = ch => pickFilter === 'all' || (pickFilter === 'focus' ? isFocus(ch) : (pickFilter === 'na' ? !(res[ch.id].s in SCORE) : res[ch.id].s === pickFilter));
@@ -1013,27 +1021,27 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
       const rows = checks.filter(ch => ch.cat === c.id && match(ch));
       if (!rows.length) return '';
       return `<section class="card pcat"><header><h3>${esc(c.label)}</h3><span class="cnt" data-cnt="${c.id}"></span>
-          <span class="bulk"><button type="button" class="link" data-bulk="on" data-cat="${c.id}">すべてオン</button><button type="button" class="link" data-bulk="off" data-cat="${c.id}">すべてオフ</button></span></header>
+          <span class="bulk"><button type="button" class="link" data-bulk="on" data-cat="${c.id}">すべて載せる</button><button type="button" class="link" data-bulk="off" data-cat="${c.id}">すべて外す</button></span></header>
         ${rows.map(ch => { const r = res[ch.id]; return `<label class="prow ${vis(ch.id) ? '' : 'off'}">
           ${sw(`data-vis="${esc(ch.id)}"`, vis(ch.id))}
           <span class="pl">${esc(ch.label)}${isFocus(ch) ? '<em class="fmark">重点</em>' : ''}</span>
-          <span class="pill ${r.s}">${ST[r.s]}</span>
+          ${stHtml(r.s)}
           <span class="pv">${esc(r.v)}${r.d ? `<small>${esc(r.d)}</small>` : ''}</span></label>`; }).join('')}</section>`;
     }).join('');
     $('#tab-pick').innerHTML = `
-      <p class="lead">スイッチがオンの項目だけがレポートに載ります。オン・オフは自動では変わりません（手入力の項目は、最初に入力したときだけオンになります）。</p>
+      <p class="lead">チェックを入れた項目だけがレポートに載ります。チェックは自動では変わりません（手入力の項目は、最初に入力したときだけ入ります）。</p>
       <div class="toolbar">
         <span class="tl">絞り込んで見る</span>
         ${FILTERS.map(([k, l]) => `<button type="button" class="fbtn ${k} ${pickFilter === k ? 'on' : ''}" data-filter="${k}">${l}<b>${cnt(k)}</b></button>`).join('')}
         <span class="sp"></span>
         <span class="grp"><span class="tl">いま見えている項目を</span>
-        <button type="button" class="ghost" data-bulk="on">すべてオン</button><button type="button" class="ghost" data-bulk="off">すべてオフ</button></span>
+        <button type="button" class="ghost" data-bulk="on">すべて載せる</button><button type="button" class="ghost" data-bulk="off">すべて外す</button></span>
       </div>
-      ${cats || '<p class="empty">この条件に当てはまる項目はありません。</p>'}
+      ${cats ? `<div class="pcols">${cats}</div>` : '<p class="empty">この条件に当てはまる項目はありません。</p>'}
       <section class="card parts"><header><h3>レポートに入れる部品</h3></header>
         <div class="pgrid">
-          <div><h4>上部のスコアの丸</h4>${sw('data-opt="rings"', o.rings)}<span class="swl">スコアの丸を出す</span>
-            <div class="sub">${WD.RINGS.map(r => `<label class="line">${sw(`data-ring="${r.id}"`, state.ringVis[r.id])}<span>${esc(r.label)}</span><span class="pill ${level(rd[r.id].pct)}">${esc(rd[r.id].text)}</span></label>`).join('')}</div></div>
+          <div><h4>上部のスコア</h4><label class="line">${sw('data-opt="rings"', o.rings)}<span>スコアを出す</span></label>
+            <div class="sub">${WD.RINGS.map(r => `<label class="line">${sw(`data-ring="${r.id}"`, state.ringVis[r.id])}<span>${esc(r.label)}</span><span class="num">${esc(rd[r.id].text)}</span></label>`).join('')}</div></div>
           <div><h4>そのほか</h4>${OPT.map(([k, l]) => `<label class="line">${sw(`data-opt="${k}"`, o[k])}<span>${l}</span></label>`).join('')}</div>
         </div></section>`;
     updateCounts();
@@ -1067,7 +1075,7 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     const q = s => encodeURIComponent(s);
     $('#tab-manual').innerHTML = `
       <p class="lead">ここは費用をかけないために、担当者が実際のページを見て入れる所です。「開く」ボタンで該当ページが開きます。入れた内容はすぐ保存されます。</p>
-      <section class="card"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
+      <section class="card wide"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
         <div class="mgrid">
           <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}" placeholder="4.6"></label>
           <label>口コミの件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}" placeholder="14"></label>
@@ -1129,13 +1137,13 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     const data = memoData();
     const focus = data.filter(d => d.focus), others = data.filter(d => !d.focus && d.lack.length).sort((a, b) => b.lack.length - a.lack.length);
     const block = d => `<section class="card memo-p"><header><h3>${esc(d.p.name)}</h3>
-        <span class="cnt"><span class="pill bad">要改善 ${d.lines.filter(l => l.r.s === 'bad').length}</span> <span class="pill warn">一部対応 ${d.lines.filter(l => l.r.s === 'warn').length}</span></span></header>
+        <span class="cnt">要改善 ${d.lines.filter(l => l.r.s === 'bad').length} 件　一部対応 ${d.lines.filter(l => l.r.s === 'warn').length} 件</span></header>
       <p class="pitch">${esc(d.p.pitch || '')}</p>
-      ${d.lines.length ? `<ul>${d.lines.map(l => `<li><span class="pill ${l.r.s}">${ST[l.r.s]}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>` : '<p class="hint">この商材につながる不足は見つかりませんでした。</p>'}</section>`;
+      ${d.lines.length ? `<ul>${d.lines.map(l => `<li>${stHtml(l.r.s)}<span>${esc(l.text)}</span></li>`).join('')}</ul>` : '<p class="hint">この商材につながる不足は見つかりませんでした。</p>'}</section>`;
     $('#tab-memo').innerHTML = `
       <p class="lead">社内用です。印刷・PDF には出ません。刺したい商材を選ぶと、その商材で解決できる不足をまとめます。</p>
       <div class="toolbar"><span class="tl">刺したい商材</span><div class="focusbox"></div><span class="sp"></span><button type="button" class="ghost" id="copyMemo">メモをコピー</button></div>
-      ${focus.length ? focus.map(block).join('') : '<p class="empty">上で商材を選んでください。</p>'}
+      ${focus.length ? `<div class="memo-cols">${focus.map(block).join('')}</div>` : '<p class="empty">上で商材を選んでください。</p>'}
       ${others.length ? `<section class="card"><header><h3>ほかに刺せそうな商材</h3></header>${others.map(d => `<div class="mrow"><span class="mn">${esc(d.p.name)}</span><span class="pv">不足 ${d.lack.length} 項目<small>${d.lack.slice(0, 4).map(c => esc(c.label.replace(/[「」]/g, ''))).join('、')}${d.lack.length > 4 ? ' ほか' : ''}</small></span></div>`).join('')}
         <p class="hint">選んだ商材は HP を多めのページまで調べます。商材を変えたあと「条件を変える → 診断する」でやり直すと、その商材向けに調べ直します。</p></section>` : ''}`;
     renderFocusChips();
@@ -1155,13 +1163,13 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
   }
   function radarSvg(axes) {
     const n = axes.length; if (n < 3) return '';
-    const cx = 160, cy = 115, R = 80;
+    const cx = 180, cy = 118, R = 84;
     const pt = (k, f) => { const a = -Math.PI / 2 + 2 * Math.PI * k / n; return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f]; };
     const poly = vals => vals.map((v, k) => pt(k, (v || 0) / 100).join(',')).join(' ');
     const grid = [0.25, 0.5, 0.75, 1].map(f => `<polygon points="${axes.map((_, k) => pt(k, f).join(',')).join(' ')}" class="grid"/>`).join('');
     const labels = axes.map((a, k) => { const [x, y] = pt(k, 1.2); return `<text x="${x}" y="${y}" text-anchor="${Math.abs(x - cx) < 5 ? 'middle' : x > cx ? 'start' : 'end'}" dominant-baseline="middle">${esc(a.label)} <tspan class="v">${a.self ?? '—'}</tspan></text>`; }).join('');
     const hasCmp = axes.some(a => a.cmp != null) && state.opts.compare;
-    return `<svg viewBox="0 0 320 230" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
+    return `<svg viewBox="0 0 360 240" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
       ${hasCmp ? `<polygon points="${poly(axes.map(a => a.cmp))}" class="cmp"/>` : ''}<polygon points="${poly(axes.map(a => a.self))}" class="self"/>${labels}</svg>
       ${hasCmp ? '<div class="legend"><span class="ls"></span>自院 <span class="lc"></span>比較対象の平均</div>' : ''}`;
   }
@@ -1172,23 +1180,24 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     const cmpLine = id => {
       if (!o.compare || !state.comps.length || /^(cit|aio)_/.test(id) || (WD.CHECKS.find(c => c.id === id) || {}).manual) return '';
       const rs = state.comps.map(c => c.auto[id]).filter(r => r && r.s in SCORE);
-      return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院が良好</p>` : '';
+      return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院は対応済み</p>` : '';
     };
     let cats = WD.CATEGORIES.map(c => ({ c, rows: checks.filter(ch => ch.cat === c.id && vis(ch.id)) })).filter(x => x.rows.length);
     if (o.focusFirst) {
       cats.forEach(x => x.rows.sort((a, b) => (isFocus(b) ? 1 : 0) - (isFocus(a) ? 1 : 0)));
       cats.sort((a, b) => (b.rows.some(isFocus) ? 1 : 0) - (a.rows.some(isFocus) ? 1 : 0));
     }
-    const section = ({ c, rows }) => `<section class="cat"><h3>${esc(c.label)}</h3>${rows.map(ch => {
+    const hasX = o.fix || o.productNames || (o.compare && state.comps.length);
+    const section = ({ c, rows }) => `<section class="cat"><h3>${esc(c.label)}</h3><table class="rt"><thead><tr><th>項目</th><th>判定</th><th>現状</th>${hasX ? '<th>改善のポイント</th>' : ''}</tr></thead><tbody>${rows.map(ch => {
       const r = res[ch.id], lack = r.s === 'bad' || r.s === 'warn';
-      const extra = [o.detail && r.d ? `<p class="rd">${esc(r.d)}</p>` : '', cmpLine(ch.id), o.fix && ch.fix && lack ? `<p class="fix">${esc(ch.fix)}</p>` : '',
+      const x = [o.fix && ch.fix && lack ? `<p>${esc(ch.fix)}</p>` : '', cmpLine(ch.id),
         o.productNames && ch.products.length && lack ? `<p class="prod">関連サービス：${ch.products.map(prodName).map(esc).join('／')}</p>` : ''].join('');
-      return `<div class="rrow"><div class="rl">${esc(ch.label)}</div><div><span class="pill ${r.s}">${ST[r.s]}</span></div><div class="rv">${esc(r.v)}</div>${extra ? `<div class="rx">${extra}</div>` : ''}</div>`;
-    }).join('')}</section>`;
+      return `<tr class="${r.s}"><th>${esc(ch.label)}</th><td class="c-st">${stHtml(r.s)}</td><td class="c-v">${esc(r.v)}${o.detail && r.d ? `<small>${esc(r.d)}</small>` : ''}</td>${hasX ? `<td class="c-x">${x}</td>` : ''}</tr>`;
+    }).join('')}</tbody></table></section>`;
     const ringsHtml = o.rings ? WD.RINGS.filter(r => state.ringVis[r.id]).map(r => {
       const d = rd[r.id], lv = level(d.pct);
-      return `<div class="rg"><div class="rw">${ringSvg(d.pct, lv)}<div class="rvv"><b>${esc(d.text)}</b><small>${esc(d.max)}</small></div></div>
-        <div class="rgl">${esc(r.label)}</div><span class="pill ${lv}">${ST[lv]}</span>${o.compare && d.cmp != null ? `<div class="rc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
+      return `<div class="tile ${lv}"><div class="tl">${esc(r.label)}</div><div class="tn">${esc(d.text)}<small>${esc(d.max)}</small></div>
+        <div class="tj">${stHtml(lv)}</div>${o.compare && d.cmp != null ? `<div class="tc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
     }).join('') : '';
     const axes = ['seo', 'content', 'cta', 'measure', 'meo'].map(id => {
       const ids = checks.filter(c => c.cat === id).map(c => c.id); const sc = catScore(res, ids);
@@ -1196,14 +1205,14 @@ WD.AIO_TEMPLATE = '{area}で{kw}のおすすめのクリニックを教えてく
     }).filter(a => a.self != null);
     const fixes = checks.filter(ch => vis(ch.id) && res[ch.id].s === 'bad' && ch.fix);
     const d = new Date(state.createdAt);
-    const top = [ringsHtml ? `<div class="rings">${ringsHtml}</div>` : '', o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''].join('');
+    const top = [ringsHtml ? `<div class="tiles">${ringsHtml}</div>` : '', o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''].join('');
     $('#report').innerHTML = `
       <div class="rhead"><span class="brand">${esc(S.brand)}</span><span class="rtitle">${esc(S.reportTitle)}</span><span class="rdate">${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日</span></div>
       <h2>${esc(i.name || i.url)} 様</h2>
       <p class="meta">${[esc(i.url), esc(i.area), esc(i.keywords.join('、'))].filter(Boolean).join('　｜　')}${state.comps.length && o.compare ? `<br>比較対象：${state.comps.map(c => esc(c.name)).join('、')}` : ''}</p>
       ${top ? `<div class="rtop">${top}</div>` : ''}
-      ${cats.length ? cats.map(section).join('') : '<p class="empty">載せる項目がありません。「① 項目を選ぶ」でオンにしてください。</p>'}
-      ${o.fixList && fixes.length ? `<section class="cat fixes"><h3>改善のまとめ</h3>${fixes.map(ch => `<div class="fx"><b>${esc(ch.label)}</b><p>${esc(ch.fix)}</p></div>`).join('')}</section>` : ''}
+      ${cats.length ? cats.map(section).join('') : '<p class="empty">載せる項目がありません。「項目の選択」でチェックを入れてください。</p>'}
+      ${o.fixList && fixes.length ? `<section class="cat"><h3>改善のまとめ</h3><table class="rt fixes"><tbody>${fixes.map(ch => `<tr><th>${esc(ch.label)}</th><td>${esc(ch.fix)}</td></tr>`).join('')}</tbody></table></section>` : ''}
       <p class="foot">HP は公開されている内容を機械的に確認したもので、画像内の文字や確認していないページの内容は判定に含まれないことがあります（自院 HP は ${state.self.lite ? state.self.lite.pageCount : 0} ページを確認）。Google マップ・医療ポータル・AI の回答は担当者が確認した時点のもので、検索順位や集患効果を保証するものではありません。</p>`;
   }
 

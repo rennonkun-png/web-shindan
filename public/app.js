@@ -9,6 +9,8 @@
   };
   const ST = { good: '良好', warn: '一部対応', bad: '要改善', info: '参考', na: '—' };
   const SCORE = { good: 1, warn: 0.5, bad: 0 };
+  const MK = { good: '○', warn: '△', bad: '×' };
+  const stHtml = (s, text) => s in MK ? `<span class="st ${s}"><b>${MK[s]}</b>${esc(text || ST[s])}</span>` : `<span class="st na">${s === 'info' ? '参考' : esc(text || '－')}</span>`;
 
   // ── 設定 ─────────────────────────────────────────
   function defaults() {
@@ -199,13 +201,13 @@
     $('#pickCnt').textContent = `${checks.filter(c => vis(c.id)).length} / ${checks.length}`;
     document.querySelectorAll('[data-cnt]').forEach(el => {
       const rows = checks.filter(c => c.cat === el.dataset.cnt);
-      el.textContent = `${rows.filter(c => vis(c.id)).length} / ${rows.length} 項目を載せる`;
+      el.textContent = `${rows.filter(c => vis(c.id)).length} / ${rows.length} 項目`;
     });
   }
 
   // ── ① 項目を選ぶ ─────────────────────────────────
   const FILTERS = [['all', 'すべて'], ['bad', '要改善'], ['warn', '一部対応'], ['good', '良好'], ['na', '未確認'], ['focus', '重点商材']];
-  const sw = (attr, on) => `<label class="sw"><input type="checkbox" ${attr} ${on ? 'checked' : ''}><i></i></label>`;
+  const sw = (attr, on) => `<input type="checkbox" class="ck" ${attr} ${on ? 'checked' : ''}>`;
   function renderPick() {
     const res = results(), checks = allChecks(), o = state.opts;
     const match = ch => pickFilter === 'all' || (pickFilter === 'focus' ? isFocus(ch) : (pickFilter === 'na' ? !(res[ch.id].s in SCORE) : res[ch.id].s === pickFilter));
@@ -216,27 +218,27 @@
       const rows = checks.filter(ch => ch.cat === c.id && match(ch));
       if (!rows.length) return '';
       return `<section class="card pcat"><header><h3>${esc(c.label)}</h3><span class="cnt" data-cnt="${c.id}"></span>
-          <span class="bulk"><button type="button" class="link" data-bulk="on" data-cat="${c.id}">すべてオン</button><button type="button" class="link" data-bulk="off" data-cat="${c.id}">すべてオフ</button></span></header>
+          <span class="bulk"><button type="button" class="link" data-bulk="on" data-cat="${c.id}">すべて載せる</button><button type="button" class="link" data-bulk="off" data-cat="${c.id}">すべて外す</button></span></header>
         ${rows.map(ch => { const r = res[ch.id]; return `<label class="prow ${vis(ch.id) ? '' : 'off'}">
           ${sw(`data-vis="${esc(ch.id)}"`, vis(ch.id))}
           <span class="pl">${esc(ch.label)}${isFocus(ch) ? '<em class="fmark">重点</em>' : ''}</span>
-          <span class="pill ${r.s}">${ST[r.s]}</span>
+          ${stHtml(r.s)}
           <span class="pv">${esc(r.v)}${r.d ? `<small>${esc(r.d)}</small>` : ''}</span></label>`; }).join('')}</section>`;
     }).join('');
     $('#tab-pick').innerHTML = `
-      <p class="lead">スイッチがオンの項目だけがレポートに載ります。オン・オフは自動では変わりません（手入力の項目は、最初に入力したときだけオンになります）。</p>
+      <p class="lead">チェックを入れた項目だけがレポートに載ります。チェックは自動では変わりません（手入力の項目は、最初に入力したときだけ入ります）。</p>
       <div class="toolbar">
         <span class="tl">絞り込んで見る</span>
         ${FILTERS.map(([k, l]) => `<button type="button" class="fbtn ${k} ${pickFilter === k ? 'on' : ''}" data-filter="${k}">${l}<b>${cnt(k)}</b></button>`).join('')}
         <span class="sp"></span>
         <span class="grp"><span class="tl">いま見えている項目を</span>
-        <button type="button" class="ghost" data-bulk="on">すべてオン</button><button type="button" class="ghost" data-bulk="off">すべてオフ</button></span>
+        <button type="button" class="ghost" data-bulk="on">すべて載せる</button><button type="button" class="ghost" data-bulk="off">すべて外す</button></span>
       </div>
-      ${cats || '<p class="empty">この条件に当てはまる項目はありません。</p>'}
+      ${cats ? `<div class="pcols">${cats}</div>` : '<p class="empty">この条件に当てはまる項目はありません。</p>'}
       <section class="card parts"><header><h3>レポートに入れる部品</h3></header>
         <div class="pgrid">
-          <div><h4>上部のスコアの丸</h4>${sw('data-opt="rings"', o.rings)}<span class="swl">スコアの丸を出す</span>
-            <div class="sub">${WD.RINGS.map(r => `<label class="line">${sw(`data-ring="${r.id}"`, state.ringVis[r.id])}<span>${esc(r.label)}</span><span class="pill ${level(rd[r.id].pct)}">${esc(rd[r.id].text)}</span></label>`).join('')}</div></div>
+          <div><h4>上部のスコア</h4><label class="line">${sw('data-opt="rings"', o.rings)}<span>スコアを出す</span></label>
+            <div class="sub">${WD.RINGS.map(r => `<label class="line">${sw(`data-ring="${r.id}"`, state.ringVis[r.id])}<span>${esc(r.label)}</span><span class="num">${esc(rd[r.id].text)}</span></label>`).join('')}</div></div>
           <div><h4>そのほか</h4>${OPT.map(([k, l]) => `<label class="line">${sw(`data-opt="${k}"`, o[k])}<span>${l}</span></label>`).join('')}</div>
         </div></section>`;
     updateCounts();
@@ -270,7 +272,7 @@
     const q = s => encodeURIComponent(s);
     $('#tab-manual').innerHTML = `
       <p class="lead">ここは費用をかけないために、担当者が実際のページを見て入れる所です。「開く」ボタンで該当ページが開きます。入れた内容はすぐ保存されます。</p>
-      <section class="card"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
+      <section class="card wide"><header><h3>Google マップ（MEO）</h3><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${mapQ}" target="_blank" rel="noopener">Google マップを開く ↗</a></header>
         <div class="mgrid">
           <label>評価（★）<input type="number" step="0.1" min="1" max="5" data-m="rating" value="${esc(m.rating ?? '')}" placeholder="4.6"></label>
           <label>口コミの件数<input type="number" min="0" data-m="reviews" value="${esc(m.reviews ?? '')}" placeholder="14"></label>
@@ -332,13 +334,13 @@
     const data = memoData();
     const focus = data.filter(d => d.focus), others = data.filter(d => !d.focus && d.lack.length).sort((a, b) => b.lack.length - a.lack.length);
     const block = d => `<section class="card memo-p"><header><h3>${esc(d.p.name)}</h3>
-        <span class="cnt"><span class="pill bad">要改善 ${d.lines.filter(l => l.r.s === 'bad').length}</span> <span class="pill warn">一部対応 ${d.lines.filter(l => l.r.s === 'warn').length}</span></span></header>
+        <span class="cnt">要改善 ${d.lines.filter(l => l.r.s === 'bad').length} 件　一部対応 ${d.lines.filter(l => l.r.s === 'warn').length} 件</span></header>
       <p class="pitch">${esc(d.p.pitch || '')}</p>
-      ${d.lines.length ? `<ul>${d.lines.map(l => `<li><span class="pill ${l.r.s}">${ST[l.r.s]}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>` : '<p class="hint">この商材につながる不足は見つかりませんでした。</p>'}</section>`;
+      ${d.lines.length ? `<ul>${d.lines.map(l => `<li>${stHtml(l.r.s)}<span>${esc(l.text)}</span></li>`).join('')}</ul>` : '<p class="hint">この商材につながる不足は見つかりませんでした。</p>'}</section>`;
     $('#tab-memo').innerHTML = `
       <p class="lead">社内用です。印刷・PDF には出ません。刺したい商材を選ぶと、その商材で解決できる不足をまとめます。</p>
       <div class="toolbar"><span class="tl">刺したい商材</span><div class="focusbox"></div><span class="sp"></span><button type="button" class="ghost" id="copyMemo">メモをコピー</button></div>
-      ${focus.length ? focus.map(block).join('') : '<p class="empty">上で商材を選んでください。</p>'}
+      ${focus.length ? `<div class="memo-cols">${focus.map(block).join('')}</div>` : '<p class="empty">上で商材を選んでください。</p>'}
       ${others.length ? `<section class="card"><header><h3>ほかに刺せそうな商材</h3></header>${others.map(d => `<div class="mrow"><span class="mn">${esc(d.p.name)}</span><span class="pv">不足 ${d.lack.length} 項目<small>${d.lack.slice(0, 4).map(c => esc(c.label.replace(/[「」]/g, ''))).join('、')}${d.lack.length > 4 ? ' ほか' : ''}</small></span></div>`).join('')}
         <p class="hint">選んだ商材は HP を多めのページまで調べます。商材を変えたあと「条件を変える → 診断する」でやり直すと、その商材向けに調べ直します。</p></section>` : ''}`;
     renderFocusChips();
@@ -358,13 +360,13 @@
   }
   function radarSvg(axes) {
     const n = axes.length; if (n < 3) return '';
-    const cx = 160, cy = 115, R = 80;
+    const cx = 180, cy = 118, R = 84;
     const pt = (k, f) => { const a = -Math.PI / 2 + 2 * Math.PI * k / n; return [cx + Math.cos(a) * R * f, cy + Math.sin(a) * R * f]; };
     const poly = vals => vals.map((v, k) => pt(k, (v || 0) / 100).join(',')).join(' ');
     const grid = [0.25, 0.5, 0.75, 1].map(f => `<polygon points="${axes.map((_, k) => pt(k, f).join(',')).join(' ')}" class="grid"/>`).join('');
     const labels = axes.map((a, k) => { const [x, y] = pt(k, 1.2); return `<text x="${x}" y="${y}" text-anchor="${Math.abs(x - cx) < 5 ? 'middle' : x > cx ? 'start' : 'end'}" dominant-baseline="middle">${esc(a.label)} <tspan class="v">${a.self ?? '—'}</tspan></text>`; }).join('');
     const hasCmp = axes.some(a => a.cmp != null) && state.opts.compare;
-    return `<svg viewBox="0 0 320 230" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
+    return `<svg viewBox="0 0 360 240" class="radar">${grid}${axes.map((_, k) => `<line x1="${cx}" y1="${cy}" x2="${pt(k, 1)[0]}" y2="${pt(k, 1)[1]}" class="grid"/>`).join('')}
       ${hasCmp ? `<polygon points="${poly(axes.map(a => a.cmp))}" class="cmp"/>` : ''}<polygon points="${poly(axes.map(a => a.self))}" class="self"/>${labels}</svg>
       ${hasCmp ? '<div class="legend"><span class="ls"></span>自院 <span class="lc"></span>比較対象の平均</div>' : ''}`;
   }
@@ -375,23 +377,24 @@
     const cmpLine = id => {
       if (!o.compare || !state.comps.length || /^(cit|aio)_/.test(id) || (WD.CHECKS.find(c => c.id === id) || {}).manual) return '';
       const rs = state.comps.map(c => c.auto[id]).filter(r => r && r.s in SCORE);
-      return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院が良好</p>` : '';
+      return rs.length ? `<p class="cmpl">比較対象 ${rs.length} 院のうち ${rs.filter(r => r.s === 'good').length} 院は対応済み</p>` : '';
     };
     let cats = WD.CATEGORIES.map(c => ({ c, rows: checks.filter(ch => ch.cat === c.id && vis(ch.id)) })).filter(x => x.rows.length);
     if (o.focusFirst) {
       cats.forEach(x => x.rows.sort((a, b) => (isFocus(b) ? 1 : 0) - (isFocus(a) ? 1 : 0)));
       cats.sort((a, b) => (b.rows.some(isFocus) ? 1 : 0) - (a.rows.some(isFocus) ? 1 : 0));
     }
-    const section = ({ c, rows }) => `<section class="cat"><h3>${esc(c.label)}</h3>${rows.map(ch => {
+    const hasX = o.fix || o.productNames || (o.compare && state.comps.length);
+    const section = ({ c, rows }) => `<section class="cat"><h3>${esc(c.label)}</h3><table class="rt"><thead><tr><th>項目</th><th>判定</th><th>現状</th>${hasX ? '<th>改善のポイント</th>' : ''}</tr></thead><tbody>${rows.map(ch => {
       const r = res[ch.id], lack = r.s === 'bad' || r.s === 'warn';
-      const extra = [o.detail && r.d ? `<p class="rd">${esc(r.d)}</p>` : '', cmpLine(ch.id), o.fix && ch.fix && lack ? `<p class="fix">${esc(ch.fix)}</p>` : '',
+      const x = [o.fix && ch.fix && lack ? `<p>${esc(ch.fix)}</p>` : '', cmpLine(ch.id),
         o.productNames && ch.products.length && lack ? `<p class="prod">関連サービス：${ch.products.map(prodName).map(esc).join('／')}</p>` : ''].join('');
-      return `<div class="rrow"><div class="rl">${esc(ch.label)}</div><div><span class="pill ${r.s}">${ST[r.s]}</span></div><div class="rv">${esc(r.v)}</div>${extra ? `<div class="rx">${extra}</div>` : ''}</div>`;
-    }).join('')}</section>`;
+      return `<tr class="${r.s}"><th>${esc(ch.label)}</th><td class="c-st">${stHtml(r.s)}</td><td class="c-v">${esc(r.v)}${o.detail && r.d ? `<small>${esc(r.d)}</small>` : ''}</td>${hasX ? `<td class="c-x">${x}</td>` : ''}</tr>`;
+    }).join('')}</tbody></table></section>`;
     const ringsHtml = o.rings ? WD.RINGS.filter(r => state.ringVis[r.id]).map(r => {
       const d = rd[r.id], lv = level(d.pct);
-      return `<div class="rg"><div class="rw">${ringSvg(d.pct, lv)}<div class="rvv"><b>${esc(d.text)}</b><small>${esc(d.max)}</small></div></div>
-        <div class="rgl">${esc(r.label)}</div><span class="pill ${lv}">${ST[lv]}</span>${o.compare && d.cmp != null ? `<div class="rc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
+      return `<div class="tile ${lv}"><div class="tl">${esc(r.label)}</div><div class="tn">${esc(d.text)}<small>${esc(d.max)}</small></div>
+        <div class="tj">${stHtml(lv)}</div>${o.compare && d.cmp != null ? `<div class="tc">比較対象の平均 ${d.cmp}</div>` : ''}</div>`;
     }).join('') : '';
     const axes = ['seo', 'content', 'cta', 'measure', 'meo'].map(id => {
       const ids = checks.filter(c => c.cat === id).map(c => c.id); const sc = catScore(res, ids);
@@ -399,14 +402,14 @@
     }).filter(a => a.self != null);
     const fixes = checks.filter(ch => vis(ch.id) && res[ch.id].s === 'bad' && ch.fix);
     const d = new Date(state.createdAt);
-    const top = [ringsHtml ? `<div class="rings">${ringsHtml}</div>` : '', o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''].join('');
+    const top = [ringsHtml ? `<div class="tiles">${ringsHtml}</div>` : '', o.radar && axes.length >= 3 ? `<div class="radarwrap">${radarSvg(axes)}</div>` : ''].join('');
     $('#report').innerHTML = `
       <div class="rhead"><span class="brand">${esc(S.brand)}</span><span class="rtitle">${esc(S.reportTitle)}</span><span class="rdate">${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日</span></div>
       <h2>${esc(i.name || i.url)} 様</h2>
       <p class="meta">${[esc(i.url), esc(i.area), esc(i.keywords.join('、'))].filter(Boolean).join('　｜　')}${state.comps.length && o.compare ? `<br>比較対象：${state.comps.map(c => esc(c.name)).join('、')}` : ''}</p>
       ${top ? `<div class="rtop">${top}</div>` : ''}
-      ${cats.length ? cats.map(section).join('') : '<p class="empty">載せる項目がありません。「① 項目を選ぶ」でオンにしてください。</p>'}
-      ${o.fixList && fixes.length ? `<section class="cat fixes"><h3>改善のまとめ</h3>${fixes.map(ch => `<div class="fx"><b>${esc(ch.label)}</b><p>${esc(ch.fix)}</p></div>`).join('')}</section>` : ''}
+      ${cats.length ? cats.map(section).join('') : '<p class="empty">載せる項目がありません。「項目の選択」でチェックを入れてください。</p>'}
+      ${o.fixList && fixes.length ? `<section class="cat"><h3>改善のまとめ</h3><table class="rt fixes"><tbody>${fixes.map(ch => `<tr><th>${esc(ch.label)}</th><td>${esc(ch.fix)}</td></tr>`).join('')}</tbody></table></section>` : ''}
       <p class="foot">HP は公開されている内容を機械的に確認したもので、画像内の文字や確認していないページの内容は判定に含まれないことがあります（自院 HP は ${state.self.lite ? state.self.lite.pageCount : 0} ページを確認）。Google マップ・医療ポータル・AI の回答は担当者が確認した時点のもので、検索順位や集患効果を保証するものではありません。</p>`;
   }
 
