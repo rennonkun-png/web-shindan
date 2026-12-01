@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>医院WEB診断</title>
+<style>
+:root{--ink:#1f2933;--sub:#5f6b7a;--line:#dde3ea;--bg:#f3f7fb;--card:#fff;--blue:#1f6fb2;--good:#2e7d32;--warn:#b26a00;--bad:#c62828;--na:#9aa5b1;--focus:#fff7e0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",Meiryo,sans-serif}
+a{color:var(--blue)}
+header.top{display:flex;align-items:center;gap:12px;padding:14px 20px;background:#fff;border-bottom:1px solid var(--line)}
+header.top h1{font-size:18px;margin:0;color:var(--blue)}
+header.top .sp{flex:1}
+button{font:inherit;border:0;border-radius:4px;background:var(--blue);color:#fff;padding:8px 16px;cursor:pointer;font-weight:600}
+button:disabled{opacity:.5;cursor:wait}
+button.ghost{background:#e9eef4;color:var(--ink)}
+button.small{padding:3px 10px;font-size:12px;font-weight:500}
+input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:4px;padding:7px 9px;width:100%;background:#fff;color:var(--ink)}
+label{display:block;font-size:12px;color:var(--sub)}
+label>input,label>select,label>textarea{margin-top:3px;font-size:14px}
+.hint{font-size:12px;color:var(--sub);margin:4px 0 8px}
+main{max-width:1320px;margin:0 auto;padding:16px}
+#form{background:#fff;border:1px solid var(--line);border-radius:6px;padding:16px;max-width:900px;margin:0 auto}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+#form>*+*{margin-top:10px}
+#focus{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{display:inline-block}
+.chip input{display:none}
+.chip span{display:inline-block;padding:5px 11px;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--ink);font-size:13px;cursor:pointer}
+.chip input:checked+span{background:#fff3d6;border-color:#e0a100;color:#7a4b00;font-weight:600}
+.inline{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink)}
+.inline input{width:auto}
+#log{white-space:pre-wrap;font-size:12px;background:#0f2333;color:#d9e7f2;border-radius:6px;padding:10px 12px;max-width:900px;margin:12px auto 0}
+#workspace{display:grid;grid-template-columns:360px 1fr;gap:16px;margin-top:16px;align-items:start}
+#side{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto;display:flex;flex-direction:column;gap:12px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px}
+.panel h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.panel h4{margin:12px 0 4px;font-size:12px;color:var(--sub)}
+.presets{display:flex;flex-wrap:wrap;gap:5px}
+.presets button{background:#e9eef4;color:var(--ink);font-weight:500;padding:5px 9px;font-size:12px}
+.presets button.on{background:var(--blue);color:#fff}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px}
+.opts label{display:flex;gap:5px;align-items:center;color:var(--ink);font-size:12px}
+.opts input{width:auto}
+details{border-top:1px solid var(--line);padding:6px 0}
+details:first-child{border-top:0}
+summary{font-weight:600;cursor:pointer;font-size:13px}
+#manual .grid2 label{font-size:11px}
+.mtable{width:100%;border-collapse:collapse;font-size:12px}
+.mtable td,.mtable th{padding:4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.mtable select,.mtable input{padding:3px 5px;font-size:12px}
+.aioq{border-bottom:1px dashed var(--line);padding:6px 0}
+.aioq input{font-size:12px;padding:4px 6px}
+.aioq .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-size:12px}
+.aioq select{width:auto;padding:2px 4px;font-size:12px;margin-left:auto}
+#memo ul{margin:4px 0;padding-left:0;list-style:none}
+#memo li{font-size:12px;padding:3px 0;border-bottom:1px dotted var(--line)}
+.memo-p{border:1px solid #f0d48a;background:var(--focus);border-radius:5px;padding:8px;margin-bottom:8px}
+.memo-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.memo-h .cnt{font-size:11px;color:var(--sub)}
+.memo-h button{margin-left:auto}
+.pitch{font-size:12px;color:#7a4b00;margin:6px 0 0}
+.others li{display:block}
+/* レポート */
+#report{background:#fff;border:1px solid var(--line);border-top:3px solid var(--blue);padding:22px 26px;max-width:900px}
+.rhead{display:flex;align-items:baseline;gap:10px;border-bottom:1px solid var(--line);padding-bottom:8px;margin:-6px 0 14px}
+.brand{font-weight:800;font-size:18px;letter-spacing:.02em}
+.rtitle{font-size:12px;color:var(--blue);font-weight:700}
+#report h2{font-size:20px;margin:0}
+.meta{font-size:12px;color:var(--sub);margin:4px 0 14px}
+.err{color:var(--bad)}
+.rings{display:flex;flex-wrap:wrap;justify-content:space-around;gap:14px;margin:10px 0 18px}
+.rg{position:relative;width:130px;text-align:center}
+.ring{width:72px;height:72px;display:block;margin:0 auto}
+.ring circle{fill:none;stroke-width:6}
+.ring .bg{stroke:#e8edf2}
+.ring.good .fg{stroke:var(--good)}.ring.warn .fg{stroke:var(--warn)}.ring.bad .fg{stroke:var(--bad)}.ring.na .fg{stroke:var(--na)}
+.rv{position:absolute;top:0;left:0;right:0;height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.rv b{font-size:16px}.rv small{font-size:9px;color:var(--sub)}
+.rl{font-size:12px;font-weight:700;color:var(--blue);margin-top:4px}
+.rs{font-size:11px;font-weight:700}
+.rs.good,.badge.good{color:var(--good)}.rs.warn,.badge.warn{color:var(--warn)}.rs.bad,.badge.bad{color:var(--bad)}.rs.na,.badge.na,.badge.info{color:var(--na)}
+.rc{font-size:10px;color:var(--sub)}
+.radarwrap{max-width:420px;margin:0 auto 10px;text-align:center}
+.radar{width:100%}
+.radar .grid{fill:none;stroke:#dfe5ec}
+.radar .self{fill:rgba(31,111,178,.18);stroke:var(--blue);stroke-width:2}
+.radar .cmp{fill:none;stroke:#6b7785;stroke-dasharray:4 3;stroke-width:1.5}
+.radar text{font-size:10px;fill:var(--sub)}.radar .v{fill:var(--blue);font-weight:700}
+.legend{font-size:11px;color:var(--sub)}
+.legend span{display:inline-block;width:18px;height:0;vertical-align:middle;margin:0 4px 0 10px}
+.legend .ls{border-top:2px solid var(--blue)}.legend .lc{border-top:2px dashed #6b7785}
+section.cat{margin-top:18px}
+section.cat h3{font-size:14px;margin:0 0 4px;color:var(--ink);border-left:4px solid var(--blue);padding-left:8px}
+section.cat h3 small{color:var(--sub);font-weight:500}
+table.rows{width:100%;border-collapse:collapse}
+table.rows th,table.rows td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top;text-align:left;font-size:13px}
+table.rows th{width:30%;color:var(--blue);font-weight:600}
+table.rows td.st{width:72px;white-space:nowrap}
+table.rows td.val{width:22%}
+table.rows td.tg{width:22px;padding-right:0}
+table.rows td.tg input{width:auto;margin:3px 0 0}
+table.rows td.det{font-size:12px;color:var(--sub)}
+.badge{font-weight:700;font-size:12px}
+.cmp{color:var(--blue);font-size:11px}
+.fix{color:#5a4300;background:#fffaf0;border-left:3px solid #e6b54a;padding:3px 6px;margin-top:3px}
+.prod{font-size:11px;color:#7a4b00;margin-top:2px}
+tr.off{opacity:.35}
+tr.off th,tr.off td:not(.tg){text-decoration:line-through}
+tr.focus th{background:linear-gradient(90deg,var(--focus),transparent)}
+.fmark{display:inline-block;margin-left:6px;font-size:10px;background:#e0a100;color:#fff;border-radius:3px;padding:0 4px;vertical-align:middle}
+section.alloff{opacity:.5}
+.fixes .fx{border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:3px;padding:6px 10px;margin:6px 0;background:#f8fbff}
+.fixes .fx p{margin:2px 0 0;font-size:12px;color:var(--sub)}
+.foot{font-size:11px;color:var(--sub);margin-top:20px;border-top:1px solid var(--line);padding-top:10px}
+dialog{border:0;border-radius:8px;padding:0;width:min(980px,96vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:2}
+.dlg-b{padding:14px 16px}
+.dlg-b>*+*{margin-top:10px}
+.matrix{max-height:340px;overflow:auto;border:1px solid var(--line)}
+.matrix th.vt{writing-mode:vertical-rl;font-size:11px;white-space:nowrap;max-height:150px}
+.matrix td.c{text-align:center}.matrix input{width:auto}
+.matrix tr:first-child th{position:sticky;top:0;background:#fff}
+.prods td:nth-child(3){width:80px}
+#histList{list-style:none;padding:0}
+#histList li{padding:6px 0;border-bottom:1px solid var(--line)}
+#histList button[data-load]{background:none;color:var(--blue);padding:0;text-decoration:underline}
+@media (max-width:980px){#workspace{grid-template-columns:1fr}#side{position:static;max-height:none}.grid2{grid-template-columns:1fr}}
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff}
+  header.top,#form,#log,#side,.no-print{display:none!important}
+  main{padding:0;max-width:none}
+  #workspace{display:block;margin:0}
+  #report{border:0;padding:0;max-width:none}
+  tr.off,section.alloff{display:none!important}
+  tr.focus th{background:none}
+  section.cat,.rings,.radarwrap,.fx{break-inside:avoid}
+  table.rows tr{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>医院WEB診断</h1><span class="sp"></span>
+  <button type="button" class="ghost" id="histBtn">履歴</button>
+  <button type="button" class="ghost" id="setBtn">設定</button>
+</header>
+<main>
+  <section id="form">
+    <label>HP の URL<input id="url" placeholder="https://example-clinic.jp/"></label>
+    <label>医院名（Google マップの表記に合わせる）<input id="name"></label>
+    <div class="grid2">
+      <label>エリア（例：札幌市東区）<input id="area"></label>
+      <label>診療科・キーワード（「、」区切りで 3 つまで。例：歯医者、ホワイトニング、予防歯科）<input id="kw"></label>
+    </div>
+    <label>比較する医院の HP（任意・1 行に 1 院「医院名 URL」・最大 10 院）<textarea id="comps" rows="3"></textarea></label>
+    <div>
+      <label>刺したい商材（選ぶと、その商材につながる所を多めに調べて上に出します）</label>
+      <div id="focus"></div>
+    </div>
+    <label class="inline"><input type="checkbox" id="usePsi" checked> PageSpeed Insights で SEO・表示速度も測る（無料・1 院 30〜60 秒）</label>
+    <div><button type="button" id="run">診断する</button> <button type="button" class="ghost" id="print">印刷・PDF</button></div>
+  </section>
+  <div id="log" hidden></div>
+  <div id="workspace" hidden>
+    <div id="side" class="no-print">
+      <div class="panel" id="controls"></div>
+      <div class="panel" id="memo"></div>
+      <div class="panel"><h3>手入力（Google マップ・ポータル・AI）</h3><div id="manual"></div></div>
+    </div>
+    <article id="report"></article>
+  </div>
+</main>
+
+<dialog id="setDlg">
+  <div class="dlg-h"><b>設定</b><span><button type="button" id="setSave">保存</button> <button type="button" class="ghost" onclick="this.closest('dialog').close()">閉じる</button></span></div>
+  <div class="dlg-b" id="setBody"></div>
+</dialog>
+<dialog id="histDlg">
+  <div class="dlg-h"><b>診断の履歴（このブラウザに 30 件まで）</b><button type="button" class="ghost" onclick="this.closest('dialog').close()">閉じる</button></div>
+  <div class="dlg-b">
+    <p><button type="button" class="small" id="exportBtn">表示中の診断をファイルに書き出す</button>
+      <label class="inline" style="display:inline-flex">ファイルから読み込む <input type="file" id="importFile" accept="application/json"></label></p>
+    <ul id="histList"></ul>
+  </div>
+</dialog>
+
+<script src="config.js"></script>
+<script src="analyzer.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
