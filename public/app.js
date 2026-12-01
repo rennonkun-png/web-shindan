@@ -92,7 +92,7 @@
       const show = () => log(Object.values(status).join('\n') + `\n（${Math.round((Date.now() - t0) / 1000)} 秒経過。全体で 1〜2 分ほどかかります）`);
       const mk = label => m => { status[label] = m; show(); };
       timer = setInterval(show, 1000);
-      gemTried = false; gemDead = ''; gemModel = null;
+      gemTried = false; gemDead = ''; gemModel = null; gemPlain = false; gemNote = '';
       const cfg = await WD.serverConfig();
       const placesOn = !!(S.placesKey || cfg.places), geminiOn = !!(S.geminiKey || cfg.gemini);
       const self = await WD.analyzeSite(input.url, { label: '自院', maxPages, keywords: input.keywords, psi: false, log: mk('自院') });
@@ -202,6 +202,7 @@
       logEl.hidden = true;
       if (self.error) log(`自院の HP を取得できませんでした：${self.error}`);
       else if (gemDead) log(gemDead + '\nAIO の質問と Google マップは手入力に切り替えました。それ以外の項目は診断できています。');
+      else if (gemNote) log(gemNote);
       $('#doneNote').textContent = `${Math.round((Date.now() - t0) / 1000)} 秒で完了・自院 ${state.self.lite.pageCount} ページを確認`;
       fillInput(formView(state.input)); showForm(false); renderFocusChips(); renderAll(); persist(); showTab('pick');
       $('#workspace').hidden = false;
@@ -236,17 +237,23 @@
     }
     return { manual, comps, name: p.displayName && p.displayName.text, mapsUrl: p.googleMapsUri };
   }
-  // Gemini を呼ぶ。設定のモデルが無料枠で使えないときは、使えるモデルを自動で探して切り替える
-  let gemModel = null, gemTried = false, gemDead = '';
-  const gemErr = r => { if (!r) return '応答なし'; if (!r.error) return ''; const e = r.error; const q = ((e.details || []).flatMap(d => d.violations || []).map(v => v.quotaId || v.quotaMetric).filter(Boolean)[0]) || '';
-    return (e.status === 'RESOURCE_EXHAUSTED' || e.code === 429 ? '無料枠の上限です' : (e.message || String(e)).slice(0, 140)) + (q ? `（${q}）` : ''); };
-  async function gemini(text) {
+  // Gemini を呼ぶ。設定のモデルが無料枠で使えないときは、使えるモデルを自動で探して切り替える。
+  // Google 検索つきがどのモデルでも使えないときは、検索なしで使えるかを試す（gemPlain）
+  let gemModel = null, gemTried = false, gemDead = '', gemPlain = false, gemNote = '';
+  const gemErr = r => { if (!r) return '応答なし'; if (!r.error) return ''; const e = r.error;
+    const q = (JSON.stringify(e.details || '').match(/"quotaId":"([^"]+)"/) || [])[1] || '';
+    return (e.status === 'RESOURCE_EXHAUSTED' || e.code === 429 ? '無料枠の上限' : 'エラー') + `（${(e.message || String(e)).replace(/\s+/g, ' ').slice(0, 160)}${q ? '／' + q : ''}）`; };
+  async function gemini(text, needSearch) {
     if (gemDead) return { error: { message: gemDead } };
-    const call = async m => { for (let t = 0; t < 2; t++) { const r = await WD.api('gemini', { model: m, body: { contents: [{ parts: [{ text }] }], tools: [{ google_search: {} }] } }, S.geminiKey);
+    if (gemPlain && needSearch) return { error: { message: 'Google 検索つきの AI が無料枠で使えないため確認できません' } };
+    const call = async (m, plain) => { for (let t = 0; t < 2; t++) {
+      const body = { contents: [{ parts: [{ text }] }] }; if (!plain) body.tools = [{ google_search: {} }];
+      const r = await WD.api('gemini', { model: m, body }, S.geminiKey);
       const perMin = r && r.error && /PerMinute/i.test(JSON.stringify(r.error.details || ''));
       if (perMin && t === 0) { await new Promise(z => setTimeout(z, 20000)); continue; }   // 1 分あたりの回数制限なら少し待ってやり直す
       return r; } };
-    let r = await call(gemModel || S.geminiModel || 'gemini-flash-latest');
+    const cur = gemModel || S.geminiModel || 'gemini-flash-latest';
+    let r = await call(cur, gemPlain);
     if (r && r.candidates) return r;
     if (gemTried) return r;
     gemTried = true;
@@ -255,12 +262,21 @@
     const names = ((list && list.models) || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''))
       .filter(n => /^gemini-/.test(n) && /flash/.test(n) && !/image|tts|audio|live|embed|native|computer|robotics/.test(n))
       .sort((a, b) => (/preview|exp/.test(a) ? 1 : 0) - (/preview|exp/.test(b) ? 1 : 0) || (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0) || b.localeCompare(a, 'en', { numeric: true }));
-    for (const n of names.slice(0, 8)) {
-      if (n === (S.geminiModel || 'gemini-flash-latest')) continue;
-      const x = await call(n);
+    const cands = [cur].concat(names).filter((x, i, arr) => arr.indexOf(x) === i).slice(0, 9);
+    for (const n of cands.slice(1)) {
+      const x = await call(n, false);
       if (x && x.candidates) { gemModel = n; S.geminiModel = n; saveSettings(); return x; }
     }
-    gemDead = `Gemini を無料枠で使えませんでした：${first}。試したモデル：${[S.geminiModel].concat(names.slice(0, 8)).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'なし'}`;
+    // 検索つきは全滅。検索なしなら使えるかを確かめる
+    for (const n of cands) {
+      const x = await call(n, true);
+      if (x && x.candidates) {
+        gemModel = n; S.geminiModel = n; saveSettings(); gemPlain = true;
+        gemNote = `このキーの無料枠では「Google 検索つき」の AI が使えませんでした（${first}）。AIO の質問は検索なしの AI（${n}）で確認しました。Google マップの評価は検索が必要なため手入力です。`;
+        return needSearch ? { error: { message: 'Google 検索つきの AI が無料枠で使えないため確認できません' } } : x;
+      }
+    }
+    gemDead = `Gemini を無料枠で使えませんでした：${first}。検索なしでも使えませんでした。試したモデル：${cands.join(', ')}`;
     return { error: { message: gemDead } };
   }
 
@@ -269,7 +285,7 @@
     const q = `「${input.name}」（${input.area || ''}、公式サイト ${input.url}）の Google マップ（Google ビジネスプロフィール）での評価（星の平均）と口コミ（クチコミ）の件数を、Google 検索で調べてください。` +
       `他のサイト（EPARK、Caloo など）の評価は使わないでください。確認できない項目は null にし、推測はしないでください。` +
       `答えは次の JSON だけにしてください：{"rating": 数値または null, "reviews": 整数または null}`;
-    const r = await gemini(q);
+    const r = await gemini(q, true);
     if (!r || r.error || !r.candidates) return { error: r && r.error && r.error.message === gemDead ? gemDead : gemErr(r) || '応答なし' };
     const text = ((r.candidates[0].content || {}).parts || []).map(p => p.text || '').join('');
     const m = /\{[^{}]*"rating"[^{}]*\}/.exec(text);
@@ -296,7 +312,7 @@
     // 医院名で聞いた質問は「AI が医院を知っているか」で判定する
     state.aio[n] = isNameQ(q) ? (appears && !/見つかりません|情報(は|が)(ありません|得られません)|確認できません|わかりません|特定できません/.test(text) ? 'y' : 'n') : (appears ? 'y' : 'n');
     const src = [...new Set((((cand.groundingMetadata || {}).groundingChunks) || []).map(c => c.web && (c.web.title || '')).filter(Boolean).map(t => t.toLowerCase().replace(/^www\./, '')))];
-    state.aioAuto[n] = { at: new Date().toISOString(), model: r.modelVersion || S.geminiModel, src, comps: state.comps.filter(c => c.name && ans.includes(norm(c.name))).map(c => c.name) };
+    state.aioAuto[n] = { at: new Date().toISOString(), model: r.modelVersion || S.geminiModel, plain: gemPlain, src, comps: state.comps.filter(c => c.name && ans.includes(norm(c.name))).map(c => c.name) };
   }
 
   function defaultAioQs(input) {
@@ -318,17 +334,19 @@
     const autos = state.aioQs.map((q, i) => (state.aioAuto || {})[i]).filter(a => a && a.at);
     state.aioQs.forEach((q, i) => { const v = state.aio[i]; const au = (state.aioAuto || {})[i]; const nq = isNameQ(q);
       out['aio_' + i] = v === 'y' ? { s: 'good', v: nq ? '知っている' : '出た' } : v === 'n' ? { s: 'bad', v: nq ? '情報が出ない' : '出ない' } : { s: 'na', v: '未確認' };
-      if (au && au.at) out['aio_' + i].d = [au.comps.length ? `回答に出た比較医院：${au.comps.join('、')}` : '', au.src.length ? `AI が参照したサイト：${au.src.slice(0, 5).join('、')}` : ''].filter(Boolean).join('／');
+      if (au && au.at) out['aio_' + i].d = [au.plain ? '検索なしの AI（学習済みの知識）で確認' : '', au.comps.length ? `回答に出た比較医院：${au.comps.join('、')}` : '', au.src.length ? `AI が参照したサイト：${au.src.slice(0, 5).join('、')}` : ''].filter(Boolean).join('／');
       if (au && au.error) out['aio_' + i].d = 'AI での自動確認に失敗：' + au.error; });
     // AI が何を見て答えたか
+    const withSrc = autos.filter(a => !a.plain);
+    if (autos.length && !withSrc.length) ['aio_src_self', 'aio_src_portal'].forEach(id => { out[id] = { s: 'na', v: '確認できず', d: '検索つきの AI が使えないため、参照サイトは分かりません' }; });
     if (autos.length) {
       const cnt = {}; autos.forEach(a => a.src.forEach(h => { cnt[h] = (cnt[h] || 0) + 1; }));
       const hosts = Object.keys(cnt).sort((x, y) => cnt[y] - cnt[x]);
       const selfN = autos.filter(a => a.src.some(h => h.includes(selfHost) || selfHost.includes(h))).length;
-      out.aio_src_self = { s: selfN >= Math.ceil(autos.length / 2) ? 'good' : selfN ? 'warn' : 'bad', v: `${autos.length} 問中 ${selfN} 問で参照`, d: selfN ? '' : 'AI は自院 HP を回答の根拠に使っていません' };
+      if (withSrc.length) out.aio_src_self = { s: selfN >= Math.ceil(autos.length / 2) ? 'good' : selfN ? 'warn' : 'bad', v: `${autos.length} 問中 ${selfN} 問で参照`, d: selfN ? '' : 'AI は自院 HP を回答の根拠に使っていません' };
       const used = S.portals.filter(p => p.domain && hosts.some(h => h.includes(p.domain.replace(/^www\./, ''))));
       const miss = used.filter(p => state.citation[p.name] === 'n');
-      out.aio_src_portal = { s: miss.length ? 'bad' : used.length ? 'good' : 'info', v: miss.length ? `未掲載のサイトが根拠に：${miss.map(p => p.name).join('、')}` : used.length ? `掲載済みのサイトが根拠に：${used.map(p => p.name).join('、')}` : 'ポータルは使われず',
+      if (withSrc.length) out.aio_src_portal = { s: miss.length ? 'bad' : used.length ? 'good' : 'info', v: miss.length ? `未掲載のサイトが根拠に：${miss.map(p => p.name).join('、')}` : used.length ? `掲載済みのサイトが根拠に：${used.map(p => p.name).join('、')}` : 'ポータルは使われず',
         d: hosts.length ? `よく参照されたサイト：${hosts.slice(0, 6).map(h => `${h}（${cnt[h]}）`).join('、')}` : '' };
       const mine = state.aioQs.filter((q, i) => !isNameQ(q) && state.aio[i] === 'y').length;
       const cc = {}; autos.forEach(a => a.comps.forEach(n => { cc[n] = (cc[n] || 0) + 1; }));
