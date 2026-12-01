@@ -71,7 +71,9 @@
   const logEl = $('#log');
   const log = msg => { logEl.hidden = false; logEl.textContent = msg; };
 
+  const ask = m => window.WD_DEMO ? true : confirm(m);
   $('#run').addEventListener('click', async () => {
+    if (window.WD_DEMO) { log('このお試し版では新しい診断は実行できません（他サイトを読み込むにはサーバーが必要なため）。読み込み済みのサンプル結果で、項目の選択・手入力・営業メモ・レポートを操作できます。'); return; }
     const input = readInput();
     if (!input.url) { alert('HP の URL を入れてください'); return; }
     try { new URL(input.url); } catch { alert('URL の形が正しくありません'); return; }
@@ -434,7 +436,7 @@
   $('#histList').addEventListener('click', e => {
     const l = e.target.dataset.load, d = e.target.dataset.del;
     if (l) { load(LS.get('wd_hist', []).find(x => x.id === l)); $('#histDlg').close(); }
-    if (d && confirm('この診断を削除しますか？')) { LS.set('wd_hist', LS.get('wd_hist', []).filter(x => x.id !== d)); e.target.closest('li').remove(); }
+    if (d && ask('この診断を削除しますか？')) { LS.set('wd_hist', LS.get('wd_hist', []).filter(x => x.id !== d)); e.target.closest('li').remove(); }
   });
   $('#exportBtn').addEventListener('click', () => {
     if (!state) { alert('先に診断してください'); return; }
@@ -473,7 +475,7 @@
   $('#setBody').addEventListener('click', e => {
     if (e.target.id === 'pAdd') { readSettingsForm(); S.products.push({ id: 'p' + Date.now().toString(36), name: '新しい商材', pitch: '', crawl: 8 }); renderSettings(); }
     if (e.target.dataset.pdel) { readSettingsForm(); S.products.splice(+e.target.dataset.pdel, 1); renderSettings(); }
-    if (e.target.id === 'sReset' && confirm('設定を初期状態に戻しますか？（API キーは残します）')) { S = Object.assign(defaults(), { psiKey: S.psiKey }); renderSettings(); }
+    if (e.target.id === 'sReset' && ask('設定を初期状態に戻しますか？（API キーは残します）')) { S = Object.assign(defaults(), { psiKey: S.psiKey }); renderSettings(); }
   });
   function readSettingsForm() {
     S.psiKey = $('#sPsi').value.trim(); S.brand = $('#sBrand').value; S.reportTitle = $('#sTitle').value;
@@ -493,4 +495,10 @@
   fillInput(LS.get('wd_lastInput', {}));
   ['#url', '#name', '#area', '#kw', '#comps'].forEach(s => $(s).addEventListener('change', () => LS.set('wd_lastInput', readInput())));
   renderFocusChips();
+  if (window.WD_DEMO) {
+    $('#print').hidden = true;
+    const h = LS.get('wd_hist', []);
+    load(h.find(x => x.id === window.WD_DEMO.id) || JSON.parse(JSON.stringify(window.WD_DEMO)));
+    $('#doneNote').textContent = 'サンプル結果（お試し版）';
+  }
 })();
